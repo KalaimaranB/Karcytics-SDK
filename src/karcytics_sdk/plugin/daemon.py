@@ -28,6 +28,26 @@ from .signals import move_to_gui_thread
 
 logger = get_logger(__name__, "karcytics_sdk")
 
+# How long a module's process gets to report "ready". `timeout` (30s by
+# default) is no longer a hard limit: a process that is still alive past it
+# is only *slow*, almost always for a one-off reason — Matplotlib building its
+# font cache on the first run, antivirus scanning freshly installed binaries,
+# a cold disk — and killing it there turned a slow first launch into a
+# "failed ready handshake" crash (Sentry KARCYTICS-C/D). Past `timeout` the
+# user is told it's taking a while and the wait carries on until
+# READY_PATIENCE_S. A process that exits during startup fails at once.
+READY_PATIENCE_S = 300.0
+_READY_POLL_S = 0.25
+SLOW_START_MESSAGE = (
+    "This is taking longer than usual. The first start after installing or updating can take a minute or two."
+)
+
+
+def _exit_reason(proc: subprocess.Popen | None) -> str:
+    code = proc.returncode if proc is not None else None
+    return f"the process exited during startup (exit code {code})"
+
+
 # A PyInstaller-frozen Hub sets these so its own bootloader can find the Qt/
 # Python libraries bundled inside the .app — but a plugin worker is a
 # completely separate interpreter with its own venv and its own real PySide6
@@ -188,14 +208,18 @@ class PluginDaemon(QObject):
 
         raise FileNotFoundError(f"Could not locate daemon worker script for plugin '{self.plugin_id}'.")
 
-    def ensure_started(self, timeout: float = 30.0) -> None:
-        """Ensure worker subprocess is running and ready."""
+    def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
+        """Ensure worker subprocess is running and ready.
+
+        `timeout` is when a still-starting process is logged as slow;
+        `patience` is when it is given up on (see READY_PATIENCE_S).
+        """
         with self._call_lock:
             if self._proc and self._proc.poll() is None:
                 return
-            self._start_process(timeout=timeout)
+            self._start_process(timeout=timeout, patience=patience)
 
-    def _start_process(self, timeout: float = 30.0) -> None:
+    def _start_process(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Start worker subprocess and wait for startup ready handshake."""
         self._terminate_process()
 
@@ -236,13 +260,14 @@ class PluginDaemon(QObject):
         )
         self._stderr_thread.start()
 
-        # Read ready frame from stdout
-        ready_frame = self._read_frame_with_timeout(timeout=timeout)
+        ready_frame, reason = self._await_ready_frame(timeout=timeout, patience=patience)
         if not ready_frame or ready_frame.get("status") != "ready":
+            if self._stderr_thread is not None and self._proc is not None and self._proc.poll() is not None:
+                self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
             stderr_msg = "\n".join(self._stderr_tail)
             self._terminate_process()
             error_msg = (
-                f"PluginDaemon for '{self.plugin_id}' failed ready handshake. "
+                f"PluginDaemon for '{self.plugin_id}' failed ready handshake ({reason or 'unexpected frame'}). "
                 f"Virtual Environment connection failed! Frame: {ready_frame}. Stderr: {stderr_msg}"
             )
             self._logger.critical(error_msg, extra={"log_event": "ready_handshake_failed"})
@@ -255,6 +280,34 @@ class PluginDaemon(QObject):
                 "duration_ms": round((time.monotonic() - start_time) * 1000, 2),
             },
         )
+
+    def _await_ready_frame(self, timeout: float, patience: float) -> tuple[dict | None, str]:
+        """Read the worker's first frame, waiting as long as the process lives.
+
+        Returns (frame, "") or (None, why). See READY_PATIENCE_S.
+        """
+        start = time.monotonic()
+        deadline = start + max(timeout, patience)
+        told = False
+        while True:
+            now = time.monotonic()
+            frame = self._read_frame_with_timeout(timeout=min(_READY_POLL_S, max(0.01, deadline - now)))
+            if frame is not None:
+                return frame, ""
+            proc = self._proc
+            if proc is None or proc.poll() is not None:
+                return None, _exit_reason(proc)
+            elapsed = time.monotonic() - start
+            if time.monotonic() >= deadline:
+                return None, f"no ready signal after {round(elapsed)}s"
+            if not told and elapsed >= timeout:
+                told = True
+                self._logger.warning(
+                    "PluginDaemon still starting after %ds; waiting up to %ds.",
+                    round(elapsed),
+                    round(max(timeout, patience)),
+                    extra={"log_event": "slow_start"},
+                )
 
     def _send_frame(self, data: dict) -> None:
         """Write a length-prefixed msgpack frame to subprocess stdin."""
@@ -387,7 +440,7 @@ class PluginDaemon(QObject):
             for retry in range(self._max_retries):
                 try:
                     if not self._proc or self._proc.poll() is not None:
-                        self._start_process(timeout=30.0)
+                        self._start_process()
 
                     self._send_frame({"method": method, "kwargs": kwargs})
                     start_time = time.time()
@@ -578,6 +631,9 @@ class PluginUIDaemon(QObject):
         # loop runs again. Blocking synchronously on such a signal here would
         # deadlock: the thing that would unblock it can't run until it unblocks.
         self._ready_queue: queue.Queue[dict[str, Any]] = queue.Queue()
+        # Set by abort_start() (lock-free, from any thread) to end a wait in
+        # _await_ready_frame early; cleared by each new _start_process().
+        self._abort_start = threading.Event()
         # Captured by _stderr_reader_loop, not read directly off self._proc
         # .stderr — see _start_process's stderr_msg for why.
         self._stderr_tail: deque[str] = deque(maxlen=200)
@@ -630,10 +686,11 @@ class PluginUIDaemon(QObject):
         plugin_id: str,
         daemon_script_path: Path | str | None = None,
         timeout: float = 30.0,
+        patience: float = READY_PATIENCE_S,
     ) -> PluginUIDaemon:
         """Start and ensure readiness of the UI daemon for a plugin ID."""
         daemon = cls.get_instance(plugin_id, daemon_script_path)
-        daemon.ensure_started(timeout=timeout)
+        daemon.ensure_started(timeout=timeout, patience=patience)
         return daemon
 
     @classmethod
@@ -697,17 +754,33 @@ class PluginUIDaemon(QObject):
 
         raise FileNotFoundError(f"Could not locate UI daemon script for plugin '{self.plugin_id}'.")
 
-    def ensure_started(self, timeout: float = 30.0) -> None:
-        """Ensure the worker subprocess is running, ready, and being read from."""
+    def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
+        """Ensure the worker subprocess is running, ready, and being read from.
+
+        `timeout` is when a still-starting window is reported as slow (a
+        `loading_progress` event with SLOW_START_MESSAGE); `patience` is when
+        it is given up on. See READY_PATIENCE_S.
+        """
         with self._start_lock:
             if self._proc and self._proc.poll() is None:
                 return
-            self._start_process(timeout=timeout)
+            self._start_process(timeout=timeout, patience=patience)
 
-    def _start_process(self, timeout: float = 30.0) -> None:
+    def abort_start(self) -> None:
+        """End a start that is still waiting for its window, from any thread.
+
+        Doesn't take `_start_lock` (the waiting thread holds it), so a Cancel
+        click no longer has to sit out a slow start: the wait returns at its
+        next poll, `ensure_started()` raises, and the lock frees for the
+        `shutdown()` that normally follows.
+        """
+        self._abort_start.set()
+
+    def _start_process(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Start the worker subprocess, wait for its ready frame, and start reading."""
         self._terminate_process()
         self._stop_reader.clear()
+        self._abort_start.clear()
 
         python_exe = self._resolve_plugin_python_executable()
         daemon_script = self._resolve_daemon_script()
@@ -760,12 +833,14 @@ class PluginUIDaemon(QObject):
         )
         self._stderr_thread.start()
 
-        ready_frame = self._await_ready_frame(timeout=timeout)
+        ready_frame, reason = self._await_ready_frame(timeout=timeout, patience=patience)
         if ready_frame is None:
+            if self._stderr_thread is not None and self._proc is not None and self._proc.poll() is not None:
+                self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
             stderr_msg = "\n".join(self._stderr_tail)
             self._terminate_process()
             error_msg = (
-                f"PluginUIDaemon for '{self.plugin_id}' failed ready handshake. "
+                f"PluginUIDaemon for '{self.plugin_id}' failed ready handshake ({reason}). "
                 f"Virtual Environment connection failed! Stderr: {stderr_msg}"
             )
             self._logger.critical(error_msg, extra={"log_event": "ready_handshake_failed"})
@@ -779,17 +854,50 @@ class PluginUIDaemon(QObject):
             },
         )
 
-    def _await_ready_frame(self, timeout: float) -> dict[str, Any] | None:
+    def _await_ready_frame(
+        self, timeout: float, patience: float = READY_PATIENCE_S
+    ) -> tuple[dict[str, Any] | None, str]:
         """Block until the worker's startup "ready" frame arrives.
 
         Reads from `_ready_queue`, which the reader thread feeds directly —
         not through `event_received` — since this call blocks the very thread
         whose event loop a queued Qt signal delivery would need to run on.
+
+        Waits as long as the process is alive, up to `patience` (see
+        READY_PATIENCE_S); past `timeout` it emits one `loading_progress`
+        event so the status widget can say the start is slow. Returns
+        (frame, "") or (None, why): the process exited, abort_start() was
+        called, or `patience` ran out.
         """
-        try:
-            return self._ready_queue.get(timeout=timeout)
-        except queue.Empty:
-            return None
+        start = time.monotonic()
+        deadline = start + max(timeout, patience)
+        told = False
+        while True:
+            remaining = deadline - time.monotonic()
+            try:
+                return self._ready_queue.get(timeout=min(_READY_POLL_S, max(0.01, remaining))), ""
+            except queue.Empty:
+                pass
+            if self._abort_start.is_set():
+                return None, "the start was cancelled"
+            proc = self._proc
+            if proc is None or proc.poll() is not None:
+                try:  # its ready may have landed just before it exited
+                    return self._ready_queue.get_nowait(), ""
+                except queue.Empty:
+                    return None, _exit_reason(proc)
+            elapsed = time.monotonic() - start
+            if time.monotonic() >= deadline:
+                return None, f"no ready signal after {round(elapsed)}s"
+            if not told and elapsed >= timeout:
+                told = True
+                self._logger.warning(
+                    "PluginUIDaemon still starting after %ds; waiting up to %ds.",
+                    round(elapsed),
+                    round(max(timeout, patience)),
+                    extra={"log_event": "slow_start"},
+                )
+                self.event_received.emit("loading_progress", {"message": SLOW_START_MESSAGE})
 
     @staticmethod
     def _read_exact(stream: Any, num_bytes: int) -> bytes | None:
@@ -959,11 +1067,12 @@ class PluginUIDaemon(QObject):
         `self._proc` — `_terminate_process()` here can null out or close
         the same subprocess/pipe the other thread is concurrently reading
         from, which segfaults rather than raising a catchable Python
-        exception. Waiting for the lock instead bounds `shutdown()` to that
-        in-flight attempt's own timeout in the rare case they overlap,
-        which is what `ModuleStatusWidget.cancel()` accounts for by calling
+        exception. It sets `_abort_start` first, so an in-flight attempt
+        returns at its next poll instead of waiting out a slow start, and
+        then waits for the lock. `ModuleStatusWidget.cancel()` still calls
         this off the GUI thread rather than assuming it returns instantly.
         """
+        self._abort_start.set()  # don't wait out a slow start; it's being shut down anyway
         with self._start_lock:
             if self._proc and self._proc.poll() is None:
                 try:

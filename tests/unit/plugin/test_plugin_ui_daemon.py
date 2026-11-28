@@ -394,3 +394,117 @@ def test_resolve_daemon_script_prefers_src_layout_when_both_exist(tmp_path):
         resolved = daemon._resolve_daemon_script()
 
     assert resolved == src_script
+
+
+# -- slow starts (Sentry KARCYTICS-C/D) ---------------------------------------
+
+_READY_AFTER_SCRIPT = """
+import sys
+import time
+import struct
+import msgpack
+
+def write_frame(data):
+    payload = msgpack.packb(data, use_bin_type=True)
+    sys.stdout.buffer.write(struct.pack('>I', len(payload)) + payload)
+    sys.stdout.buffer.flush()
+
+delay = float(sys.argv[1]) if len(sys.argv) > 1 else {delay}
+time.sleep(delay)
+write_frame({{"kind": "event", "topic": "ready", "payload": {{}}}})
+while True:
+    header = sys.stdin.buffer.read(4)
+    if not header or len(header) < 4:
+        break
+"""
+
+
+def _ready_after(tmp_path, name, delay):
+    script = tmp_path / f"{name}.py"
+    script.write_text(_READY_AFTER_SCRIPT.format(delay=delay), encoding="utf-8")
+    return script
+
+
+def test_slow_start_past_timeout_still_opens_and_says_so(tmp_path):
+    """A window that is slow but alive (Matplotlib building its font cache on
+    first run) used to be killed at the timeout. It now gets a
+    `loading_progress` note at the timeout and opens when it's ready.
+    """
+    from karcytics_sdk.plugin.daemon import SLOW_START_MESSAGE
+
+    plugin_id = "test_slow_start"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=_ready_after(tmp_path, "slow", 1.2))
+    received = []
+    daemon.event_received.connect(lambda topic, payload: received.append((topic, payload)))
+
+    daemon.ensure_started(timeout=0.3, patience=20.0)
+
+    assert daemon._proc is not None and daemon._proc.poll() is None
+    assert ("loading_progress", {"message": SLOW_START_MESSAGE}) in received
+    PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_process_that_exits_during_startup_fails_at_once(tmp_path):
+    script = tmp_path / "dies.py"
+    script.write_text("import sys\nsys.stderr.write('boom: missing module\\n')\nsys.exit(3)\n", encoding="utf-8")
+    plugin_id = "test_dies_on_start"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=script)
+
+    began = time.monotonic()
+    with pytest.raises(
+        RuntimeError, match=r"failed ready handshake \(the process exited during startup \(exit code 3\)\)"
+    ) as exc:
+        daemon.ensure_started(timeout=10.0, patience=60.0)
+
+    assert time.monotonic() - began < 5.0
+    assert "boom: missing module" in str(exc.value)
+    PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_gives_up_once_patience_runs_out(tmp_path):
+    plugin_id = "test_patience_runs_out"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=_ready_after(tmp_path, "never", 30))
+
+    with pytest.raises(RuntimeError, match="no ready signal after"):
+        daemon.ensure_started(timeout=0.2, patience=0.8)
+
+    assert daemon._proc is None
+    PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_abort_start_ends_a_slow_start_quickly(tmp_path):
+    """Cancel during a slow start must not wait for the window to appear."""
+    import threading
+
+    plugin_id = "test_abort_start"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=_ready_after(tmp_path, "slow_abort", 30))
+    errors = []
+
+    def _start():
+        try:
+            daemon.ensure_started(timeout=0.2, patience=60.0)
+        except RuntimeError as exc:
+            errors.append(exc)
+
+    starter = threading.Thread(target=_start)
+    starter.start()
+    time.sleep(0.5)
+    began = time.monotonic()
+    daemon.abort_start()
+    starter.join(timeout=5.0)
+
+    assert not starter.is_alive()
+    assert time.monotonic() - began < 2.0
+    assert errors and "the start was cancelled" in str(errors[0])
+    PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_a_new_start_after_an_abort_is_not_cancelled(tmp_path):
+    plugin_id = "test_abort_then_start"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=_ready_after(tmp_path, "quick", 0.3))
+    daemon.abort_start()  # e.g. a Cancel with nothing in flight
+
+    daemon.ensure_started(timeout=5.0)
+
+    assert daemon._proc is not None and daemon._proc.poll() is None
+    PluginUIDaemon.stop_instance(plugin_id)

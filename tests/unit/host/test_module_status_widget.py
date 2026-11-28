@@ -359,3 +359,18 @@ def test_data_ready_fires_on_spawn_failure_so_loader_does_not_hang(qapp, tmp_pat
     assert received == [True]
 
     PluginUIDaemon.stop_instance("status_widget_data_ready_crash")
+
+
+def test_widget_cancel_aborts_a_slow_start_without_waiting(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+    """Cancel must not have to sit out a start that is still waiting for its
+    window: the widget calls `abort_start()` directly rather than only
+    queueing a shutdown behind the busy start.
+    """
+    daemon = _make_daemon("status_widget_cancel_abort", slow_worker_script)
+    widget = make_widget(daemon)
+    with patch.object(daemon, "abort_start", wraps=daemon.abort_start) as spy:
+        widget.cancel()
+    assert spy.called
+    assert widget.state == ModuleStatusWidget.STATE_CLOSED
+    assert _pump_until(lambda: daemon._proc is None or daemon._proc.poll() is not None)
+    PluginUIDaemon.stop_instance("status_widget_cancel_abort")

@@ -357,6 +357,9 @@ class ModuleStatusWidget(QWidget):
         self._generation += 1
         self._shutdown_requested = True
         self._set_state(self.STATE_CLOSED)
+        # Called directly, not via the worker: the worker may be busy waiting
+        # on a slow start, and the queued shutdown can't run until it returns.
+        self._daemon.abort_start()
         self._worker.submit(self._daemon.shutdown, ("shutdown", None))
 
     def bring_to_front(self) -> None:

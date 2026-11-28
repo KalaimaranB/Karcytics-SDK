@@ -169,3 +169,53 @@ def test_daemon_large_response_spanning_multiple_polls(mock_daemon_script):
     assert res_ping == {"status": "pong"}
 
     PluginDaemon.stop_instance(plugin_id)
+
+
+# -- slow starts (Sentry KARCYTICS-C/D) ---------------------------------------
+
+
+def _compute_worker(tmp_path, name, body):
+    script = tmp_path / f"{name}.py"
+    script.write_text(
+        "import sys, time, struct, msgpack\n"
+        "def write_frame(d):\n"
+        "    p = msgpack.packb(d, use_bin_type=True)\n"
+        "    sys.stdout.buffer.write(struct.pack('>I', len(p)) + p)\n"
+        "    sys.stdout.buffer.flush()\n" + body,
+        encoding="utf-8",
+    )
+    return script
+
+
+def test_compute_daemon_slow_start_past_timeout_still_starts(tmp_path):
+    script = _compute_worker(
+        tmp_path,
+        "slow_compute",
+        "time.sleep(1.0)\nwrite_frame({'status': 'ready'})\nsys.stdin.buffer.read()\n",
+    )
+    daemon = PluginDaemon("test_compute_slow", daemon_script_path=script)
+    try:
+        daemon.ensure_started(timeout=0.3, patience=20.0)
+        assert daemon._proc is not None and daemon._proc.poll() is None
+    finally:
+        daemon.shutdown()
+
+
+def test_compute_daemon_exit_during_startup_fails_at_once(tmp_path):
+    import time
+
+    script = _compute_worker(tmp_path, "dies_compute", "sys.stderr.write('no numpy\\n')\nsys.exit(2)\n")
+    daemon = PluginDaemon("test_compute_dies", daemon_script_path=script)
+    began = time.monotonic()
+    with pytest.raises(RuntimeError, match=r"exited during startup \(exit code 2\)") as exc:
+        daemon.ensure_started(timeout=10.0, patience=60.0)
+    assert time.monotonic() - began < 5.0
+    assert "no numpy" in str(exc.value)
+
+
+def test_compute_daemon_gives_up_once_patience_runs_out(tmp_path):
+    script = _compute_worker(tmp_path, "never_compute", "time.sleep(30)\n")
+    daemon = PluginDaemon("test_compute_never", daemon_script_path=script)
+    with pytest.raises(RuntimeError, match="no ready signal after"):
+        daemon.ensure_started(timeout=0.2, patience=0.8)
+    assert daemon._proc is None
