@@ -154,13 +154,37 @@ def to_canonical(array: np.ndarray, axes: str) -> np.ndarray:
 # ── TIFF ─────────────────────────────────────────────────────────────────────
 
 
+def _pixels_with_pillow(path: Path, shape: tuple[int, ...]) -> np.ndarray:
+    """A TIFF's pixels decoded by Pillow, for compressions tifffile needs ``imagecodecs`` for (LZW,
+    as Syngene, ImageJ and many imagers write). Every page, stacked; `shape` is what tifffile
+    expects, so the axes still apply.
+    """
+    from PIL import Image, ImageSequence
+
+    with Image.open(path) as img:
+        frames = [np.asarray(frame) for frame in ImageSequence.Iterator(img)]
+    pixels = frames[0] if len(frames) == 1 else np.stack(frames)
+    if pixels.size != int(np.prod(shape)):
+        raise UnsupportedImageError(f"{path.name}: its compression can't be read here")
+    return pixels.reshape(shape)
+
+
 def _read_tiff(path: Path) -> ImageData:
     import tifffile
 
     with tifffile.TiffFile(path) as tif:
         series = tif.series[0]
-        data = to_canonical(series.asarray(), series.axes)
+        try:
+            pixels = series.asarray()
+        except ValueError as exc:  # a compression tifffile decodes only with imagecodecs
+            if "imagecodecs" not in str(exc):
+                raise
+            pixels = _pixels_with_pillow(path, tuple(series.shape))
+        data = to_canonical(pixels, series.axes)
         image = ImageData(data=data, path=path)
+        page = tif.pages[0]
+        if page.photometric == tifffile.PHOTOMETRIC.RGB and image.sizes["C"] in _RGB_SAMPLES:
+            image.channel_names = ["Red", "Green", "Blue", "Alpha"][: image.sizes["C"]]
         if tif.is_ome and tif.ome_metadata:
             _apply_ome(image, tif.ome_metadata)
         if image.pixel_size is None and tif.is_imagej and tif.imagej_metadata:
