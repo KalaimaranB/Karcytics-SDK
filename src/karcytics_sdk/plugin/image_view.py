@@ -132,6 +132,8 @@ class ImageView(QGraphicsView):
         self._calib_item: QGraphicsLineItem | None = None
 
         self._empty_state: QWidget | None = None
+        self._scroll_bars_when_zoomed = True
+        self._fitting = False
 
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -183,12 +185,34 @@ class ImageView(QGraphicsView):
         return self._zoom
 
     def fit_to_view(self) -> None:
-        self.resetTransform()
-        if self._image_item is not None:
-            self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
-        self._zoom = 1.0
-        self._user_zoomed = False
-        self.viewport().update()
+        # Fitted, the whole image is in view, so there are no scroll bars. With
+        # as-needed bars a fit could show a bar, which shrinks the viewport, which
+        # refits and hides it again: a resize loop that froze the UI.
+        if self._fitting:
+            return
+        self._fitting = True
+        try:
+            self._show_scroll_bars(False)
+            self.resetTransform()
+            if self._image_item is not None:
+                self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self._zoom = 1.0
+            self._user_zoomed = False
+            self.viewport().update()
+        finally:
+            self._fitting = False
+
+    def set_scroll_bars_when_zoomed(self, enabled: bool) -> None:
+        """Whether scroll bars appear once zoomed in (default). Never shown while fitted."""
+        self._scroll_bars_when_zoomed = enabled
+        self._show_scroll_bars(enabled and self._user_zoomed)
+
+    def _show_scroll_bars(self, show: bool) -> None:
+        policy = Qt.ScrollBarPolicy.ScrollBarAsNeeded if show else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        if self.horizontalScrollBarPolicy() != policy:
+            self.setHorizontalScrollBarPolicy(policy)
+        if self.verticalScrollBarPolicy() != policy:
+            self.setVerticalScrollBarPolicy(policy)
 
     def zoom_by(self, factor: float) -> bool:
         """Zoom by `factor` within [MIN_ZOOM, MAX_ZOOM]; returns whether it zoomed."""
@@ -197,6 +221,7 @@ class ImageView(QGraphicsView):
             return False
         self._zoom = new_zoom
         self._user_zoomed = True
+        self._show_scroll_bars(self._scroll_bars_when_zoomed)
         self.scale(factor, factor)
         self.zoom_changed.emit(self._zoom)
         self.viewport().update()
@@ -268,6 +293,8 @@ class ImageView(QGraphicsView):
             layout.addWidget(hint_label)
         overlay.adjustSize()
         if self._empty_state is not None:
+            # hidden first: deleteLater() leaves it painted until the next event-loop turn
+            self._empty_state.hide()
             self._empty_state.deleteLater()
         self._empty_state = overlay
         overlay.setVisible(self._image_item is None)

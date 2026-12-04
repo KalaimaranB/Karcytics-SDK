@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent
+from PySide6.QtGui import QDropEvent, QResizeEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QGraphicsRectItem, QGraphicsView, QPushButton
 
@@ -188,3 +188,47 @@ class TestScaleBar:
         view.set_scale(0.5)
 
         assert not view.grab().isNull()
+
+
+class TestScrollBarsAndRefit:
+    """Fitted: no scroll bars, so a fit can't toggle a bar and resize itself in a loop."""
+
+    def test_fitted_view_has_no_scroll_bars(self, view):
+        view.set_array(np.zeros((300, 900), np.uint8))
+        off = Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        assert view.horizontalScrollBarPolicy() == off
+        assert view.verticalScrollBarPolicy() == off
+
+    def test_zooming_in_brings_scroll_bars_back_and_fit_hides_them(self, view):
+        view.set_array(np.zeros((300, 900), np.uint8))
+        view.zoom_by(2.0)
+        assert view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        view.fit_to_view()
+        assert view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+
+    def test_scroll_bars_can_stay_off_when_zoomed(self, view):
+        view.set_array(np.zeros((300, 900), np.uint8))
+        view.set_scroll_bars_when_zoomed(False)
+        view.zoom_by(2.0)
+        assert view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+
+    def test_a_resize_refits_once_without_recursing(self, view, monkeypatch):
+        view.set_array(np.zeros((300, 900), np.uint8))
+        calls = []
+        original = QGraphicsView.fitInView
+
+        def counting(self, *args):
+            calls.append(1)
+            original(self, *args)
+
+        monkeypatch.setattr(QGraphicsView, "fitInView", counting)
+        view.resizeEvent(QResizeEvent(view.size(), view.size()))
+        assert len(calls) == 1
+
+
+class TestReplacingTheEmptyState:
+    def test_the_old_overlay_is_hidden_at_once(self, view):
+        view.set_empty_state("First")
+        old = view._empty_state
+        view.set_empty_state("Second")
+        assert old is not None and old.isHidden()
