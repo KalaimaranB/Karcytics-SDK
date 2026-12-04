@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from karcytics_sdk.plugin.daemon import PluginUIDaemon
+from karcytics_sdk.plugin.daemon import PluginUIDaemon, StartCancelled
 
 
 @pytest.fixture
@@ -495,7 +495,38 @@ def test_abort_start_ends_a_slow_start_quickly(tmp_path):
 
     assert not starter.is_alive()
     assert time.monotonic() - began < 2.0
-    assert errors and "the start was cancelled" in str(errors[0])
+    assert errors and isinstance(errors[0], StartCancelled)
+    PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_a_cancelled_start_is_not_reported_as_a_failure(tmp_path, caplog):
+    """A Cancel is the user's choice: no critical log (the Hub turns those into fatal
+    Sentry reports) and no "failed ready handshake" text (which the Hub's task
+    scheduler answers with a "Plugin Virtual Environment Error" dialog).
+    """
+    import logging
+    import threading
+
+    plugin_id = "test_cancel_quiet"
+    daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=_ready_after(tmp_path, "slow_quiet", 30))
+    errors = []
+
+    def _start():
+        try:
+            daemon.ensure_started(timeout=0.2, patience=60.0)
+        except RuntimeError as exc:
+            errors.append(exc)
+
+    with caplog.at_level(logging.DEBUG):
+        starter = threading.Thread(target=_start)
+        starter.start()
+        time.sleep(0.5)
+        daemon.abort_start()
+        starter.join(timeout=5.0)
+
+    assert errors and isinstance(errors[0], StartCancelled)
+    assert "failed ready handshake" not in str(errors[0])
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
     PluginUIDaemon.stop_instance(plugin_id)
 
 

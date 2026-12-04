@@ -13,7 +13,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from karcytics_sdk.host.core_services import CoreServicesServer
-from karcytics_sdk.host.module_status_widget import ModuleStatusWidget
+from karcytics_sdk.host.module_status_widget import CANCEL_GRACE_S, ModuleStatusWidget
 from karcytics_sdk.plugin.daemon import PluginUIDaemon
 
 
@@ -195,6 +195,24 @@ def test_widget_cancel_during_spawn_terminates_process_and_sets_closed(qapp, slo
     assert widget.state == ModuleStatusWidget.STATE_CLOSED
 
     PluginUIDaemon.stop_instance("status_widget_cancel")
+
+
+def test_cancel_button_ignores_the_click_that_opened_the_module(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+    """The second click of a double-click lands on the Cancel button the moment the
+    overlay appears; it mustn't cancel the start it just triggered. A later click does.
+    """
+    daemon = _make_daemon("status_widget_cancel_grace", slow_worker_script)
+    widget = make_widget(daemon)
+    assert widget.state == ModuleStatusWidget.STATE_SPAWNING
+
+    widget._on_action_clicked()
+    assert widget.state == ModuleStatusWidget.STATE_SPAWNING
+
+    widget._spawning_since -= CANCEL_GRACE_S  # as if the click came a second later
+    widget._on_action_clicked()
+    assert widget.state == ModuleStatusWidget.STATE_CLOSED
+
+    PluginUIDaemon.stop_instance("status_widget_cancel_grace")
 
 
 def test_widget_reopen_after_cancel_reaches_running(qapp, fast_worker_script, make_widget):  # noqa: ARG001

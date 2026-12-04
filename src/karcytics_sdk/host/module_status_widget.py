@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -33,6 +34,9 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QFrame, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from karcytics_sdk.plugin.daemon import PluginUIDaemon
+
+# Clicks on Cancel this soon after a start begins are ignored (see _on_action_clicked).
+CANCEL_GRACE_S = 1.0
 
 
 class _SerialWorker(QObject):
@@ -126,6 +130,7 @@ class ModuleStatusWidget(QWidget):
         self._generation = 0
         self._shutdown_requested = False
         self._state = self.STATE_SPAWNING
+        self._spawning_since = time.monotonic()
         self.error_message: str | None = None
         self._data_ready_emitted = False
 
@@ -256,6 +261,12 @@ class ModuleStatusWidget(QWidget):
 
     def _on_action_clicked(self) -> None:
         if self._state == self.STATE_SPAWNING:
+            # The second click of a double-click that opened the module (a workflow
+            # card, say) lands on this button, which says Cancel while starting. A
+            # real Cancel comes later than that (Sentry, Dec 4 2026: a start cancelled
+            # one second in, then "Failed to inject workflow").
+            if time.monotonic() - self._spawning_since < CANCEL_GRACE_S:
+                return
             self.cancel()
         elif self._state == self.STATE_RUNNING:
             self.bring_to_front()
@@ -285,6 +296,8 @@ class ModuleStatusWidget(QWidget):
         self._return_button.setVisible(self._state == self.STATE_CRASHED)
 
     def _set_state(self, state: str, error_message: str | None = None) -> None:
+        if state == self.STATE_SPAWNING and self._state != state:
+            self._spawning_since = time.monotonic()
         self._state = state
         self.error_message = error_message
         self._render_state()

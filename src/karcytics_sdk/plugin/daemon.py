@@ -43,6 +43,21 @@ SLOW_START_MESSAGE = (
 )
 
 
+_CANCELLED = "the start was cancelled"
+
+
+class StartCancelled(RuntimeError):  # noqa: N818  # a normal outcome, not an error
+    """A module's start was cancelled before its window was ready.
+
+    Raised by `PluginUIDaemon.ensure_started()` (and so by `call()`) when
+    `abort_start()` or `shutdown()` ends the wait: the user clicked Cancel,
+    or the module was closed or reopened. Nothing failed, so it's logged at
+    info, never as a "failed ready handshake", and callers should drop what
+    they were doing quietly. A RuntimeError subclass, so code that already
+    catches RuntimeError around a start keeps working.
+    """
+
+
 def _exit_reason(proc: subprocess.Popen | None) -> str:
     code = proc.returncode if proc is not None else None
     return f"the process exited during startup (exit code {code})"
@@ -839,6 +854,12 @@ class PluginUIDaemon(QObject):
                 self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
             stderr_msg = "\n".join(self._stderr_tail)
             self._terminate_process()
+            if reason == _CANCELLED:
+                self._logger.info(
+                    "PluginUIDaemon start was cancelled before the module was ready.",
+                    extra={"log_event": "start_cancelled"},
+                )
+                raise StartCancelled(f"The start of '{self.plugin_id}' was cancelled.")
             error_msg = (
                 f"PluginUIDaemon for '{self.plugin_id}' failed ready handshake ({reason}). "
                 f"Virtual Environment connection failed! Stderr: {stderr_msg}"
@@ -879,7 +900,7 @@ class PluginUIDaemon(QObject):
             except queue.Empty:
                 pass
             if self._abort_start.is_set():
-                return None, "the start was cancelled"
+                return None, _CANCELLED
             proc = self._proc
             if proc is None or proc.poll() is not None:
                 try:  # its ready may have landed just before it exited
