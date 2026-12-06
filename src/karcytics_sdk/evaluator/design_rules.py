@@ -27,6 +27,7 @@ from itertools import combinations
 
 from . import catalog
 from .model import Finding
+from .performance_rules import run_performance_rules
 from .registry import make_finding
 from .source import SourceFile
 
@@ -697,6 +698,7 @@ def run_design_rules(
         yield from _check_ui_without_ui(source)
         yield from _check_suppressions(source)
         yield from _check_plan_references(source)
+        yield from run_performance_rules(source)
     if whole_repo:
         yield from _check_same_helpers(sources)
         yield from _check_clones(sources)

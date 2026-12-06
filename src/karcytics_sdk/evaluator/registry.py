@@ -366,6 +366,44 @@ _DESIGN_RULES = [
         "connect a real slot and assert on what it received.",
     ),
     (
+        "KS380",
+        _W,
+        "Numba kernel compiled with parallel=True",
+        "Numba's default threading layer (workqueue) aborts the whole process when two threads run parallel "
+        "kernels at once, and plugin code is called from several threads. Compile a serial kernel with "
+        "nogil=True and spread the work over a thread pool in chunks, or say why only one thread ever calls it: "
+        "`# karcytics: allow KS380 - <why>`.",
+    ),
+    (
+        "KS381",
+        _I,
+        "Numba kernel recompiled on every launch",
+        "Add cache=True so the compiled kernel is reused across runs instead of compiled on first use each time.",
+    ),
+    (
+        "KS382",
+        _I,
+        "Numba kernel holds the GIL",
+        "Add nogil=True so other threads (the GUI's included) keep running while it does; it is also what "
+        "lets the work run on several threads at once.",
+    ),
+    (
+        "KS383",
+        _W,
+        "Fixed-seed noise drawn by array position",
+        "The same element gets different noise depending on which slice or subset it arrives in, so two code "
+        "paths over the same data disagree. Draw the noise once for the full array and index it, or derive each "
+        "element's value from a stable id (for example a hash of its index).",
+    ),
+    (
+        "KS384",
+        _W,
+        "NumPy array sent as base64 text",
+        "Base64 makes the payload a third larger and costs an encode and a decode copy each way. Send the raw "
+        "bytes with their dtype and shape (msgpack and pickle carry bytes natively), or put large arrays in "
+        "shared memory or a memory-mapped file and send a handle.",
+    ),
+    (
         "KS362",
         _I,
         "Comment refers to a plan item",

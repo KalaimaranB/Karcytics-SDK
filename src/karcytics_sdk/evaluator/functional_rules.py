@@ -94,6 +94,7 @@ class _FileChecker(ast.NodeVisitor):
         self.sdk_bases_seen: set[str] = set()
         self.panel_classes: set[str] = set()
         self._names = collect_imports(tree)
+        self._imports_qt = any(self._is_qt(dotted) for dotted in self._names.values())
         self._docstrings = _docstring_nodes(tree)
         self._colour_lines: set[int] = set()
         self._combo_calls: set[int] = set()
@@ -233,9 +234,12 @@ class _FileChecker(ast.NodeVisitor):
 
     def _check_stdlib_call(self, node: ast.Call, dotted: str) -> None:
         if dotted in catalog.PY_THREAD_CALLABLES:
-            # analysis/ cannot use Qt, so a plain thread pool there can be a
-            # legitimate choice - worth a look, not a warning.
-            severity = Severity.INFO if self.zone == "analysis" else None
+            # The remedy (the SDK's Qt task scheduler) fits Qt-side code. Code
+            # that can't or doesn't use Qt (analysis/, or a Qt-free module
+            # outside ui/ such as a compute kernel) may legitimately need a
+            # plain pool - worth a look, not a warning.
+            qt_free = self.zone == "analysis" or (self.zone != "ui" and not self._imports_qt)
+            severity = Severity.INFO if qt_free else None
             self._add("KS231", node, f"`{dotted}` used directly", severity=severity)
         elif dotted == "logging.getLogger":
             self._add("KS250", node, "`logging.getLogger()` used instead of the SDK logger")

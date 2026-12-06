@@ -159,6 +159,8 @@ Names are resolved through each file's imports, so aliased and module-qualified 
 | `KS261` | info | No AnalysisBase subclass | Put computation in a karcytics_sdk.plugin.AnalysisBase subclass under analysis/. |
 | `KS270` | warning | Test builds the plugin panel without destroying it | Destroy it when the test ends: `qtbot.addWidget(panel)`, or `panel.deleteLater()` in a fixture's teardown. A panel left to the garbage collector makes unrelated tests fail intermittently. |
 
+`KS231` is only info in analysis/ and in any Qt-free module outside ui/ (a compute kernel's thread pool, say): the task scheduler it points to is for Qt-side work, and code that blocks on its own short, Qt-free tasks may legitimately need a plain pool.
+
 A Qt widget is only flagged when the SDK has a real replacement. `QCheckBox`, for example, has none and is never reported. The full mapping lives in `karcytics_sdk/evaluator/catalog.py`; add a row there when the SDK gains a component.
 
 ## Design rules
@@ -188,9 +190,16 @@ These catch what accumulates when no one looks at the whole codebase at once, wh
 | `KS370` | warning | Test asserts nothing | Assert on the outcome the test is about. A test that only checks nothing crashed passes when the behaviour is wrong. |
 | `KS371` | warning | Test only checks that things exist | Assert on behaviour (values, emitted signals, state after an action), not that an attribute exists or an object has a type. |
 | `KS372` | warning | Test patches a Qt signal | Under PySide6 a signal is resolved on the instance, so patching it on the class intercepts nothing: connect a real slot and assert on what it received. |
+| `KS380` | warning | Numba kernel compiled with parallel=True | Numba's default threading layer (workqueue) aborts the whole process when two threads run parallel kernels at once, and plugin code is called from several threads. Compile a serial kernel with nogil=True and spread the work over a thread pool in chunks, or say why only one thread ever calls it: `# karcytics: allow KS380 - <why>`. |
+| `KS381` | info | Numba kernel recompiled on every launch | Add cache=True so the compiled kernel is reused across runs instead of compiled on first use each time. |
+| `KS382` | info | Numba kernel holds the GIL | Add nogil=True so other threads (the GUI's included) keep running while it does; it is also what lets the work run on several threads at once. |
+| `KS383` | warning | Fixed-seed noise drawn by array position | The same element gets different noise depending on which slice or subset it arrives in, so two code paths over the same data disagree. Draw the noise once for the full array and index it, or derive each element's value from a stable id (for example a hash of its index). |
+| `KS384` | warning | NumPy array sent as base64 text | Base64 makes the payload a third larger and costs an encode and a decode copy each way. Send the raw bytes with their dtype and shape (msgpack and pickle carry bytes natively), or put large arrays in shared memory or a memory-mapped file and send a handle. |
 | `KS362` | info | Comment refers to a plan item | Say what the code does and why; the history of how it got there belongs in the commit message. |
 
 The limits (600 lines per file, 30 methods per class, 80 lines per function) are deliberately generous: under a baseline they only stop growth, and a split should follow a real responsibility, not a number. `KS320` needs a similar body as well as the same name, and skips methods that override one from a base class in the repo and conventional hooks such as `_setup_ui` and `_apply_theme_styles`. `KS370` accepts any `assert`, a call whose name contains assert/raises/warns/expect/verify/check/wait, or a call to a helper in the same file that asserts; a test named for surviving something (`..._does_not_raise`, `..._survives_...`) is exempt. `KS371` fires when every assert is `isinstance`/`hasattr`/`callable`/`is not None`.
+
+The performance rules (`KS380`-`KS384`) look for patterns that are visible in the source alone and break or slow down at scale. `KS380`-`KS382` read `numba.njit`/`numba.jit` decorators, however they are imported. `KS383` fires when a generator seeded with a literal or a module-level number (`default_rng(0)`, `default_rng(SEED)`) draws per-element noise (`uniform`, `normal`, `random`, ...) whose size follows a function parameter or a local computed from one (`size=x.shape`, `len(x)`); sampling with `choice`, a seed passed in as an argument, and sizes that are fixed or unrelated to the inputs are not flagged. `KS384` fires on a base64 encoder in a function that also serialises an array (`np.save`, `.tobytes()`). None of them run over tests.
 
 `KS331` reads the plugin's own list of calls that only analysis/ may make:
 
@@ -204,5 +213,5 @@ analysis_only = ["apply_hierarchy", "fcs_data.events"]   # a name, or the end of
 ## Adding a rule
 
 1. Declare it in `evaluator/registry.py` (id, severity, title, default fix). The id's hundreds digit is its family: 1 organizational, 2 functional, 3 design.
-2. Emit it with `make_finding(...)` from a check in `org_rules.py`, `_FileChecker` in `functional_rules.py`, or `design_rules.py` (`test_rules.py` for a check over the repo's tests).
+2. Emit it with `make_finding(...)` from a check in `org_rules.py`, `_FileChecker` in `functional_rules.py`, `design_rules.py`, or `performance_rules.py` (`test_rules.py` for a check over the repo's tests).
 3. Add a test under `tests/unit/evaluator/` and a row to the table above (a test fails if a rule is missing from this page).
