@@ -164,13 +164,16 @@ def apply_component_style(widget: QWidget, component_type: str) -> None:
 class BioButton(QPushButton):
     """Base unified button class.
 
-    Variants: 'primary', 'secondary', 'danger'.
+    Variants: 'primary', 'secondary', 'danger'. ``compact``: the small size for
+    toolbars, form rows and steppers (small text, 2px 8px padding) instead of
+    a dialog's full-size button.
     """
 
-    def __init__(self, text: str, variant: str = "primary", parent=None):
+    def __init__(self, text: str, variant: str = "primary", parent=None, *, compact: bool = False):
         super().__init__(text, parent)
         self.setObjectName(f"BioButton_{variant}")
         self.variant = variant
+        self.compact = compact
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._glow_effect = None
         self.custom_css_overrides = ""
@@ -185,6 +188,8 @@ class BioButton(QPushButton):
 
         if self.custom_css_overrides:
             self.setStyleSheet(f"QPushButton {{ {self.custom_css_overrides} }}")
+        elif self.compact:
+            self.setStyleSheet(_compact_button_css(self.variant, Colors, Fonts))
         elif self.variant == "primary":
             css = f"""
                     QPushButton {{
@@ -245,6 +250,20 @@ class BioButton(QPushButton):
         elif self._glow_effect:
             self.setGraphicsEffect(None)  # type: ignore[arg-type]
             self._glow_effect = None
+
+
+def _compact_button_css(variant: str, colors: Any, fonts: Any) -> str:
+    """A compact button: small text and padding, the variant's colours."""
+    fill, text, border, hover = {
+        "primary": (colors.ACCENT_PRIMARY, colors.BG_DARKEST, colors.ACCENT_PRIMARY, colors.ACCENT_PRIMARY_HOVER),
+        "danger": (colors.ACCENT_DANGER, "white", colors.ACCENT_DANGER, colors.ACCENT_CRITICAL),
+    }.get(variant, (colors.BG_MEDIUM, colors.FG_PRIMARY, colors.BORDER, colors.BG_LIGHT))
+    return (
+        f"QPushButton {{ background-color: {fill}; color: {text}; border: 1px solid {border};"
+        f" border-radius: 4px; padding: 2px 8px; font-size: {fonts.SIZE_SMALL}px; font-weight: 600; }}"
+        f" QPushButton:hover {{ background-color: {hover}; border-color: {colors.ACCENT_PRIMARY}; }}"
+        f" QPushButton:disabled {{ background-color: {colors.BG_MEDIUM}; color: {colors.FG_DISABLED}; }}"
+    )
 
 
 class PrimaryButton(BioButton):
@@ -330,7 +349,7 @@ class BioToggleButton(QPushButton):
                 padding: 6px 12px;
                 font-size: {Fonts.SIZE_NORMAL}px;
                 text-align: center;
-                {{self.custom_css_overrides}}
+                {self.custom_css_overrides}
             }}
             BioToggleButton:hover {{
                 background-color: {Colors.BG_LIGHT};

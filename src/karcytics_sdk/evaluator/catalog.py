@@ -15,7 +15,8 @@ _DIALOGS = "karcytics_sdk.plugin.dialogs"
 WIDGET_EQUIVALENTS: dict[str, str] = {
     "QPushButton": (
         f"BioButton / PrimaryButton / SecondaryButton / DangerButton "
-        f"(BioToggleButton for a checkable button) from {_COMPONENTS}"
+        f"(compact=True for a toolbar, form or stepper button; BioToggleButton for a "
+        f"checkable one) from {_COMPONENTS}"
     ),
     "QComboBox": f"BioComboBox from {_COMPONENTS}",
     "QSpinBox": f"BioSpinBox from {_COMPONENTS}",

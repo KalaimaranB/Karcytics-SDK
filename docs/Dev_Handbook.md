@@ -185,5 +185,5 @@ class MyPreferences:
 ## 🎨 Theme Guidelines & Semantic Components
 Karcytics handles full HSL color themes. To ensure your custom widgets look stunning in both light and dark mode layouts:
 1.  **Never hardcode styling:** Avoid styling components with raw hex values (e.g. `background: white` or `color: black`).
-2.  **Use Semantic Components:** Inherit buttons from `PrimaryButton` or `SecondaryButton` to get premium styling, outline curves, and glowing hover states automatically.
+2.  **Use Semantic Components:** Inherit buttons from `PrimaryButton` or `SecondaryButton` to get premium styling, outline curves, and glowing hover states automatically. For a small button in a toolbar, form row or stepper, pass `compact=True` (`BioButton("+", variant="secondary", compact=True)`): small text and padding, same colours and theme handling.
 3.  **Implement `_apply_theme_styles`:** Override this method inside your custom widgets to dynamically recolor or repaint graphic assets when theme change events fire.
