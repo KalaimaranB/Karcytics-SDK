@@ -220,6 +220,8 @@ class _ThemeManagerProxy(QObject):
     def set_theme(self, theme_name: str):
         DynamicColors.set_theme(theme_name)
         self._local_theme_name = theme_name
+        # As on a Hub push (ui_daemon_runtime): refill the tracked styles, then tell listeners.
+        self._apply_dynamic_styles()
         self.theme_changed.emit()
 
     def set_theme_name(self, theme_name: str) -> None:
