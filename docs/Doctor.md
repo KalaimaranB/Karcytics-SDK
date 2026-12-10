@@ -159,6 +159,8 @@ Names are resolved through each file's imports, so aliased and module-qualified 
 | `KS261` | info | No AnalysisBase subclass | Put computation in a karcytics_sdk.plugin.AnalysisBase subclass under analysis/. |
 | `KS270` | warning | Test builds the plugin panel without destroying it | Destroy it when the test ends: `qtbot.addWidget(panel)`, or `panel.deleteLater()` in a fixture's teardown. A panel left to the garbage collector makes unrelated tests fail intermittently. |
 
+`KS240` is one info finding, not a warning per colour, for a module-level UPPER_CASE constant that holds nothing but colours (`PLOT_INK = "#333333"`, a named palette): a colour that deliberately doesn't follow the theme, decided once and named. A colour typed inline, or a stylesheet kept in a constant, is still a warning.
+
 `KS231` is only info in analysis/ and in any Qt-free module outside ui/ (a compute kernel's thread pool, say): the task scheduler it points to is for Qt-side work, and code that blocks on its own short, Qt-free tasks may legitimately need a plain pool.
 
 A Qt widget is only flagged when the SDK has a real replacement. `QCheckBox`, for example, has none and is never reported. The full mapping lives in `karcytics_sdk/evaluator/catalog.py`; add a row there when the SDK gains a component.

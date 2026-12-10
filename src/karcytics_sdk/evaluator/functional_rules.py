@@ -84,6 +84,40 @@ def _combo_rebuilds(function: ast.FunctionDef | ast.AsyncFunctionDef, combos: se
             yield call
 
 
+_CONSTANT_NAME = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
+
+
+def _named_colours(tree: ast.AST) -> dict[int, tuple[str, ast.stmt]]:
+    """Colour literals bound to module-level UPPER_CASE constants, by node id → the assignment.
+
+    Only a constant that holds nothing but colours counts (one colour, or a
+    list/tuple/set of them, or a dict whose values are): a named palette or a
+    plot's fixed paper colour, decided once. A stylesheet kept in a constant
+    is still a hand-built style.
+    """
+    found: dict[int, tuple[str, ast.stmt]] = {}
+    for stmt in getattr(tree, "body", []):
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+            target, value = stmt.targets[0], stmt.value
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            target, value = stmt.target, stmt.value
+        else:
+            continue
+        if not (isinstance(target, ast.Name) and _CONSTANT_NAME.match(target.id)):
+            continue
+        if isinstance(value, ast.Dict):
+            items = list(value.values)
+        elif isinstance(value, ast.List | ast.Tuple | ast.Set):
+            items = list(value.elts)
+        else:
+            items = [value]
+        if items and all(
+            isinstance(v, ast.Constant) and isinstance(v.value, str) and _HEX_COLOUR.fullmatch(v.value) for v in items
+        ):
+            found.update({id(v): (target.id, stmt) for v in items})
+    return found
+
+
 class _FileChecker(ast.NodeVisitor):
     """Walks one file and records its findings."""
 
@@ -97,6 +131,7 @@ class _FileChecker(ast.NodeVisitor):
         self._imports_qt = any(self._is_qt(dotted) for dotted in self._names.values())
         self._docstrings = _docstring_nodes(tree)
         self._colour_lines: set[int] = set()
+        self._named_colours = _named_colours(tree)
         self._combo_calls: set[int] = set()
         self._combos = combo_receivers(tree)
 
@@ -250,6 +285,19 @@ class _FileChecker(ast.NodeVisitor):
 
     def visit_Constant(self, node: ast.Constant) -> None:
         if self.zone == "analysis" or not isinstance(node.value, str) or id(node) in self._docstrings:
+            return
+        if (named := self._named_colours.get(id(node))) is not None:
+            name, stmt = named
+            if stmt.lineno not in self._colour_lines:
+                self._colour_lines.add(stmt.lineno)
+                self._add(
+                    "KS240",
+                    stmt,
+                    f"colour constant `{name}`",
+                    severity=Severity.INFO,
+                    remedy="A named colour that deliberately doesn't follow the theme: fine. If it "
+                    "should follow the theme, use a Colors token instead.",
+                )
             return
         for match in _HEX_COLOUR.finditer(node.value):
             line = node.lineno + node.value.count("\n", 0, match.start())

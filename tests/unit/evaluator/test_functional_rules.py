@@ -163,7 +163,7 @@ def test_hard_coded_colours(repo):
     source = (
         '"""Module docstring mentioning #ffffff is prose."""\n'
         "from karcytics_sdk.plugin.theme_fallback import Colors\n"
-        "A = '#1a2B3c'\n"
+        "a = '#1a2B3c'\n"
         "B = f'color: {Colors.FG_PRIMARY}; background: #00000080;'\n"
         "C = 'see issue #123456789 or item #12'\n"
         "D = '''\n  border: 1px;\n  color: #abcdef;\n'''\n"
@@ -175,6 +175,28 @@ def test_hard_coded_colours(repo):
         (4, "hard-coded colour `#00000080`"),
         (8, "hard-coded colour `#abcdef`"),
         (10, "hard-coded colour `#111111`"),
+    ]
+
+
+def test_a_named_colour_constant_is_one_info_finding(repo):
+    """A module constant holding only colours is a deliberate, named choice (a palette, a
+    plot's fixed paper colour): one info finding per constant, not a warning per colour.
+    """
+    source = (
+        "PLOT_INK = '#333333'\n"
+        "_SERIES = ['#00bcd4', '#ef5350', '#66bb6a']\n"
+        "ROLE_COLOURS = {'a': '#111111', 'b': '#222222'}\n"
+        "STYLE = 'color: #444444;'\n"
+        "def f():\n"
+        "    INNER = '#555555'\n"
+    )
+    found = [(f.line, f.severity, f.message) for f in _ui(repo, source) if f.rule_id == "KS240"]
+    assert found == [
+        (1, Severity.INFO, "colour constant `PLOT_INK`"),
+        (2, Severity.INFO, "colour constant `_SERIES`"),
+        (3, Severity.INFO, "colour constant `ROLE_COLOURS`"),
+        (4, Severity.WARNING, "hard-coded colour `#444444`"),
+        (6, Severity.WARNING, "hard-coded colour `#555555`"),
     ]
 
 
