@@ -84,6 +84,8 @@ def _combo_rebuilds(function: ast.FunctionDef | ast.AsyncFunctionDef, combos: se
             yield call
 
 
+# What PluginBase (and the SDK's wizard) call on each child widget when the theme changes.
+_THEME_HOOKS = {"_apply_theme_styles", "refresh_styles"}
 _CONSTANT_NAME = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 
 
@@ -132,6 +134,7 @@ class _FileChecker(ast.NodeVisitor):
         self._docstrings = _docstring_nodes(tree)
         self._colour_lines: set[int] = set()
         self._named_colours = _named_colours(tree)
+        self._functions: list[str] = []  # the functions enclosing the node being visited
         self._combo_calls: set[int] = set()
         self._combos = combo_receivers(tree)
 
@@ -222,6 +225,13 @@ class _FileChecker(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self._functions.append(node.name)
+        try:
+            self._check_function(node)
+        finally:
+            self._functions.pop()
+
+    def _check_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         if self.zone != "analysis":
             # A nested function is walked again on its own; report each call once.
             for call in (c for c in _combo_rebuilds(node, self._combos) if id(c) not in self._combo_calls):
@@ -238,7 +248,9 @@ class _FileChecker(ast.NodeVisitor):
         if isinstance(func, ast.Name) and func.id == "print":
             self._add("KS252", node, "`print()` used for output")
         elif isinstance(func, ast.Attribute) and func.attr == "setStyleSheet":
-            if node.args and _interpolates_colors(node.args[0]):
+            # In a theme hook the stylesheet is rebuilt on every theme change.
+            in_hook = any(name in _THEME_HOOKS for name in self._functions)
+            if node.args and _interpolates_colors(node.args[0]) and not in_hook:
                 self._add("KS242", node, "stylesheet built by interpolating `Colors` into an f-string")
             else:
                 self._add("KS241", node, "`setStyleSheet()` called directly")

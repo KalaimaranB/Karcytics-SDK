@@ -222,6 +222,28 @@ def test_logging_print_json_and_stylesheet(repo):
     ]
 
 
+def test_a_colour_stylesheet_in_a_theme_hook_follows_the_theme(repo):
+    """PluginBase calls each child's _apply_theme_styles() or refresh_styles() on a theme
+    change, so a stylesheet built there is rebuilt with the new colours: not KS242.
+    """
+    source = (
+        "from karcytics_sdk.plugin.theme_fallback import Colors\n"
+        "class W:\n"
+        "    def refresh_styles(self):\n"
+        "        self.setStyleSheet(f'color: {Colors.FG_PRIMARY};')\n"
+        "    def _apply_theme_styles(self):\n"
+        "        self.setStyleSheet(f'color: {Colors.FG_PRIMARY};')\n"
+        "    def _build(self):\n"
+        "        self.setStyleSheet(f'color: {Colors.FG_PRIMARY};')\n"
+    )
+    found = [(f.rule_id, f.line, f.severity) for f in _ui(repo, source) if f.rule_id.startswith("KS24")]
+    assert found == [
+        ("KS241", 4, Severity.INFO),
+        ("KS241", 6, Severity.INFO),
+        ("KS242", 8, Severity.WARNING),
+    ]
+
+
 def test_sdk_logger_is_not_flagged(repo):
     assert _ui(repo, "from karcytics_sdk.plugin import get_logger\nlog = get_logger(__name__)\n") == []
 
