@@ -53,7 +53,47 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class LayeredMatplotlibCanvas(_mpl_canvas_base()):
+class _LockedPaint:
+    """Paint and draw under a non-blocking `RasterLock` acquire, retrying while a render holds it.
+
+    A retry runs from a QTimer callback: if the canvas was destroyed while it
+    was queued (replaced by a new plot, its window closed), touching the C++
+    widget would crash natively rather than raise, so each retry first checks
+    the canvas is still alive.
+
+    Deliberately not wired to a crash reporter: Qt paints on its own schedule
+    (show/resize/focus churn), so failures here are largely Qt lifecycle noise
+    rather than render bugs; those are caught at their source.
+    """
+
+    raster_lock: RasterLock
+
+    def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
+        _base_paint = super().paintEvent  # type: ignore[misc]  # the canvas base, after this mixin
+        self.raster_lock.try_run(lambda: _base_paint(event), self._retry_update)
+
+    def draw(self) -> None:
+        self.raster_lock.try_run(self._draw_now, self._retry_draw)
+
+    def _draw_now(self) -> None:
+        try:
+            super().draw()  # type: ignore[misc]  # the canvas base, after this mixin
+        except RuntimeError as exc:
+            # FreeType's FT_Render_Glyph overflows when extreme axis limits or
+            # DPI push a glyph past its raster buffer. The canvas keeps its
+            # last frame until the limits recover: a warning, not a crash.
+            logger.warning("Canvas draw failed (FT_Render_Glyph or similar): %s", exc)
+
+    def _retry_update(self) -> None:
+        if shiboken6.isValid(self):
+            self.update()  # type: ignore[attr-defined]  # a QWidget, after this mixin
+
+    def _retry_draw(self) -> None:
+        if shiboken6.isValid(self):
+            self.draw()
+
+
+class LayeredMatplotlibCanvas(_LockedPaint, _mpl_canvas_base()):
     """`FigureCanvasQTAgg` base class with a debounced async data layer and a cheap overlay layer.
 
     `raster_lock` defaults to the shared `MPL_RASTER_LOCK` singleton and
@@ -221,34 +261,8 @@ class LayeredMatplotlibCanvas(_mpl_canvas_base()):
 
     # ── Lock-guarded Qt/matplotlib entry points ────────────────────
 
-    def paintEvent(self, event: Any) -> None:
-        """Paint under a non-blocking `RasterLock` acquire, retrying if a background render task holds it.
 
-        Deliberately not wired to `crash_reporter` — Qt calls this on its own
-        schedule (widget show/resize/focus churn), so failures here are
-        largely Qt lifecycle noise rather than actual render bugs; those are
-        already caught at the source in `_apply_data_layer`/
-        `draw_overlay_artists_blit`.
-        """
-        _base_paint = super().paintEvent  # captured in method scope
-        self.raster_lock.try_run(
-            lambda: _base_paint(event),
-            self.update,
-        )
-
-    def draw(self) -> None:
-        """Draw under a non-blocking `RasterLock` acquire, retrying if a background render task holds it.
-
-        Deliberately not wired to `crash_reporter` — see `paintEvent()`.
-        """
-        _base_draw = super().draw  # captured in method scope
-        self.raster_lock.try_run(
-            lambda: _base_draw(),
-            self.draw,
-        )
-
-
-class LockedFigureCanvas(_mpl_canvas_base()):
+class LockedFigureCanvas(_LockedPaint, _mpl_canvas_base()):
     """A plain `FigureCanvasQTAgg` that serializes all Agg rasterization behind a `RasterLock`.
 
     Matplotlib's Agg/FreeType backend is not thread-safe: concurrent draws
@@ -270,29 +284,3 @@ class LockedFigureCanvas(_mpl_canvas_base()):
     def __init__(self, figure: Figure, raster_lock: RasterLock | None = None) -> None:
         super().__init__(figure)
         self.raster_lock = raster_lock or MPL_RASTER_LOCK
-
-    def draw(self) -> None:
-        self.raster_lock.try_run(super().draw, self._retry_draw)
-
-    def _retry_draw(self) -> None:
-        # The canvas can be replaced/deleteLater()'d (e.g. the user generated
-        # a new plot) while this retry was still queued — touching a
-        # destroyed C++ widget here would crash natively rather than raise a
-        # catchable RuntimeError, since this runs from a QTimer callback
-        # rather than a normal Python call.
-        import shiboken6
-
-        if not shiboken6.isValid(self):
-            return
-        self.draw()
-
-    def paintEvent(self, event: Any) -> None:  # noqa: N802
-        _base_paint = super().paintEvent  # captured in method scope
-        self.raster_lock.try_run(lambda: _base_paint(event), self._retry_update)
-
-    def _retry_update(self) -> None:
-        import shiboken6
-
-        if not shiboken6.isValid(self):
-            return
-        self.update()

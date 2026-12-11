@@ -316,6 +316,36 @@ class TestLockedFigureCanvas:
         c._retry_update()  # must not raise
 
 
+class TestLockedPaintOnBothCanvases:
+    """Both canvases paint through the same guarded, lock-aware paint and draw."""
+
+    @pytest.fixture(params=[LayeredMatplotlibCanvas, LockedFigureCanvas])
+    def deleted(self, request, qapp, qtbot):
+        c = request.param(Figure(), raster_lock=RasterLock("test-deleted-canvas"))
+        c.deleteLater()
+        qtbot.wait(10)
+        return c
+
+    def test_a_queued_paint_retry_after_deletion_does_nothing(self, deleted):
+        deleted._retry_update()  # must not touch the destroyed widget
+        deleted._retry_draw()
+
+    @pytest.mark.parametrize("cls", [LayeredMatplotlibCanvas, LockedFigureCanvas])
+    def test_a_glyph_overflow_in_draw_is_a_warning_not_a_crash(self, qapp, cls, caplog, monkeypatch):
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+
+        def overflow(_canvas):
+            raise RuntimeError("FT_Render_Glyph")
+
+        monkeypatch.setattr(FigureCanvasQTAgg, "draw", overflow)
+        c = cls(Figure(), raster_lock=RasterLock("test-glyph-canvas"))
+
+        c.draw()
+
+        assert "FT_Render_Glyph" in caplog.text
+        c.deleteLater()
+
+
 class TestDataLayerWithRealScheduler:
     """Every test above drives a fake scheduler, which is how a canvas stuck on
     "Rendering…" under PySide6 went unnoticed: the real scheduler dropped the
