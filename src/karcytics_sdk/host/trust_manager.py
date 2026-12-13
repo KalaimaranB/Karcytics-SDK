@@ -73,7 +73,7 @@ class TrustManager:
     }
 
     # Files that MUST be signed and are never ignored in standard zones
-    MANDATORY_EXTENSIONS = {".py", ".pyw", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
+    MANDATORY_EXTENSIONS = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
 
     def __init__(self, root_public_key: ed25519.Ed25519PublicKey | None = None):
         """Initialize the manager with a Root Public Key and local overrides."""
@@ -414,7 +414,7 @@ class TrustManager:
 
                     # 1. Smart Covert Backdoor Audit: Detect unauthorized Python or script files hiding in ignored folders
                     if is_ignored:
-                        executable_exts = {".py", ".pyw", ".sh", ".exe", ".bat"}
+                        executable_exts = {".py", ".pyw", ".qml", ".sh", ".exe", ".bat"}
                         if any(file.endswith(ext) for ext in executable_exts):
                             if file not in ["signature.bin", "project_signature.bin", "dev_cert.bin"]:
                                 return VerificationResult(
@@ -475,7 +475,7 @@ class TrustManager:
         path_obj = Path(full_path)
 
         # Normalize line endings for text files to prevent cross-platform signature mismatches
-        text_extensions = {".py", ".pyw", ".json", ".yml", ".yaml", ".toml", ".md", ".txt"}
+        text_extensions = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".toml", ".md", ".txt"}
         if path_obj.suffix.lower() in text_extensions:
             try:
                 text = path_obj.read_text(encoding="utf-8")

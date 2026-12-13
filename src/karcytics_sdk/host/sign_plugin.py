@@ -73,7 +73,7 @@ class TrustChain:
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("karcytics-signer")
 
-MANDATORY_EXTENSIONS = {".py", ".pyw", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
+MANDATORY_EXTENSIONS = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
 IGNORE_LIST = {
     ".DS_Store",
     "Thumbs.db",
@@ -489,7 +489,7 @@ class PluginSigner:
         hasher = hashlib.sha256()
 
         # Normalize line endings for text files to prevent cross-platform signature mismatches
-        text_extensions = {".py", ".pyw", ".json", ".yml", ".yaml", ".toml", ".md", ".txt"}
+        text_extensions = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".toml", ".md", ".txt"}
         if path.suffix.lower() in text_extensions:
             try:
                 text = path.read_text(encoding="utf-8")

@@ -782,7 +782,7 @@ def _reveal_panel_behind_loader(loader: Any, panel: QWidget, window: ClosableMai
     loader.fade_out_finished.connect(_on_fade_out_finished)
 
     if hasattr(panel, "panel_ready"):
-        panel.panel_ready.connect(lambda: loader.set_status_message("Rendering workspace…"))
+        panel.panel_ready.connect(lambda: loader.set_status_message("Drawing the workspace…"))
 
     if hasattr(panel, "data_ready"):
         panel.data_ready.connect(loader.warp_out)
@@ -871,7 +871,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     from .logging import configure_plugin_logging
 
     configure_plugin_logging(plugin_id)
-    send_event("loading_progress", {"message": "Bootstrapping isolated environment…"})
+    send_event("loading_progress", {"message": "Starting…"})
 
     logger = get_logger(__name__, plugin_id)
     _confirm_hub_theme_or_exit(logger, plugin_id)
@@ -887,7 +887,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     resolved_icon = _resolve_app_icon_path(icon_path)
     if resolved_icon is not None:
         app.setWindowIcon(QIcon(str(resolved_icon)))
-    send_event("loading_progress", {"message": "Initializing UI framework…"})
+    send_event("loading_progress", {"message": "Opening the workspace…"})
 
     # `components.py` tries to do this at import time, but that import
     # (via this module's own `from karcytics_sdk.plugin import
@@ -1175,7 +1175,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
         },
     )
 
-    send_event("loading_progress", {"message": "Constructing module interface…"})
+    send_event("loading_progress", {"message": "Building the workspace…"})
     # panel_factory() — Phase 1 — deliberately runs *after* the ready
     # handshake above, same reasoning as begin_async_init() below: the
     # loader is already up and visible, so nothing about this window's
@@ -1246,7 +1246,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
         _reveal_panel_behind_loader(loader, panel, window)
     elif hasattr(panel, "data_ready"):
         if hasattr(panel, "panel_ready"):
-            panel.panel_ready.connect(lambda: send_event("loading_progress", {"message": "Rendering workspace…"}))
+            panel.panel_ready.connect(lambda: send_event("loading_progress", {"message": "Drawing the workspace…"}))
     else:
         send_event("panel_data_ready", {})  # nothing more to wait for
 

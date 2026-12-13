@@ -317,6 +317,7 @@ def test_sign_plugin_direct(tmp_path):
         )
 
     (plugin_dir / "code.py").write_text("print(1)")
+    (plugin_dir / "loader.qml").write_text("Item {}")
 
     # Generate Ed25519 private key
     private_key = ed25519.Ed25519PrivateKey.generate()
@@ -335,7 +336,8 @@ def test_sign_plugin_direct(tmp_path):
     sign_plugin(plugin_dir, priv_path, cert_path)
 
     assert (plugin_dir / "signature.bin").exists()
-    assert (plugin_dir / "security.json").exists()
+    hashes = json.loads((plugin_dir / "security.json").read_text())["hashes"]
+    assert set(hashes) == {"code.py", "loader.qml"}
 
 
 def test_trust_manager_roots_and_developer(tmp_path):
@@ -500,3 +502,23 @@ def test_integrity_check_matches_ledger_paths_on_windows(tmp_path, monkeypatch):
         result = tm._check_integrity(plugin_dir)
     assert result.success, result.error_message
     assert set(result.calculated_hashes) == {"src/pkg/mod.py"}
+
+
+def test_a_qml_file_must_be_signed(tmp_path):
+    """The Hub runs a module's loading screen itself, so an added or edited one must fail the check."""
+    plugin_dir = tmp_path / "plugin"
+    plugin_dir.mkdir()
+    qml = plugin_dir / "loader.qml"
+    qml.write_text("Item {}\n")
+    tm = TrustManager(root_public_key=ed25519.Ed25519PrivateKey.generate().public_key())
+
+    def check(hashes):
+        ledger = {"security_version": 1, "plugin_id": "p", "manifest_hash": "0" * 64, "exclusions": []}
+        (plugin_dir / "security.json").write_text(json.dumps({**ledger, "hashes": hashes}))
+        return tm._check_integrity(plugin_dir)
+
+    signed = {"loader.qml": tm._hash_file(str(qml))}
+    assert check(signed).success
+    assert "Unauthorized File" in check({}).error_message
+    qml.write_text("Item { x: 1 }\n")
+    assert "Integrity Mismatch" in check(signed).error_message
