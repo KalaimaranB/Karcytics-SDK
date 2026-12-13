@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtGui import QFont, QFontMetrics
 
 from karcytics_sdk.plugin.stage_rail import StageRail, StageStatus
 
@@ -64,3 +65,16 @@ def test_clearing_a_status_restores_the_plain_label(rail):
 def test_the_status_is_spelled_out_for_screen_readers(rail):
     rail.set_status(0, StageStatus.OK)
     assert rail.buttons[0].accessibleDescription() == "Done"
+
+
+def test_the_current_stage_has_room_for_its_bold_label(qtbot):
+    """Qt sized the button for the normal weight and cut the bold label's last letter."""
+    rail = StageRail(["4  Review & fine-tune"])
+    qtbot.addWidget(rail)
+    rail.apply_theme()
+    button = rail.buttons[0]
+    bold = QFont(button.font())
+    bold.setPixelSize(12)
+    bold.setBold(True)
+    rail.set_current(0)
+    assert button.minimumWidth() >= QFontMetrics(bold).horizontalAdvance(button.text()) + 18

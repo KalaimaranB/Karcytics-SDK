@@ -12,6 +12,7 @@ from __future__ import annotations
 from enum import Enum
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .components import _connect_theme_signal, _get_theme_tokens
@@ -44,6 +45,10 @@ _STATUS_COLOR = {
     StageStatus.WARNING: "ACCENT_WARNING",
     StageStatus.ERROR: "ACCENT_DANGER",
 }
+
+
+_FONT_PX = 12
+_PADDING_PX = 8
 
 
 class StageRail(QWidget):
@@ -108,7 +113,7 @@ class StageRail(QWidget):
             QPushButton {{
                 background: transparent; color: {colors.FG_SECONDARY};
                 border: 1px solid transparent; border-radius: 10px;
-                padding: 3px 8px; font-size: 12px;
+                padding: 3px {_PADDING_PX}px; font-size: {_FONT_PX}px;
             }}
             QPushButton:hover {{ color: {colors.FG_PRIMARY}; border-color: {colors.BORDER}; }}
             QPushButton:focus {{ border-color: {colors.BORDER_FOCUS}; }}
@@ -131,6 +136,12 @@ class StageRail(QWidget):
         label = self._labels[index]
         button = self.buttons[index]
         button.setText(f"{status.glyph} {label}" if status.glyph else label)
+        # The current stage turns bold, and Qt sizes the button for the normal weight.
+        bold = QFont(button.font())
+        bold.setPixelSize(_FONT_PX)
+        bold.setBold(True)
+        text = QFontMetrics(bold).horizontalAdvance(button.text())
+        button.setMinimumWidth(text + 2 * (_PADDING_PX + 2))
         lines = [f"Step {index + 1}: {label}"]
         if status.meaning:
             lines[0] += f" ({status.meaning.lower()})"
