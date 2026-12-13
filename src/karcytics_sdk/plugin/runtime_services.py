@@ -32,6 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import shiboken6
 from PySide6.QtCore import QObject, QThreadPool, Signal, Slot
 
 from .academy import AcademyManager
@@ -96,10 +97,9 @@ class LocalTaskScheduler(QObject):
         worker.error.connect(partial(self._on_task_error, task_id))
         worker.progress.connect(partial(self.task_progress.emit, task_id))
 
-        worker.finished.connect(worker.deleteLater)
-        worker.error.connect(worker.deleteLater)
-        worker.cancelled.connect(worker.deleteLater)
-
+        # `_release` deletes it: a deleteLater connected to `finished` could run
+        # while the pool thread was still emitting it, and the slots connected
+        # after it got nothing.
         self._active_workers[task_id] = worker
 
         runnable = AnalysisRunnable(worker, on_done=partial(self._runnable_done.emit, task_id))
@@ -132,20 +132,18 @@ class LocalTaskScheduler(QObject):
         worker = self._active_workers.pop(task_id, None)
         if worker is None:
             return
-        try:
-            import shiboken6
-
-            if shiboken6.isValid(worker):
-                worker.setParent(None)
-        except (ImportError, AttributeError, RuntimeError):
-            pass
+        if shiboken6.isValid(worker):
+            worker.setParent(None)
         self._finished_workers[task_id] = worker
 
     @Slot(str)
     def _release(self, task_id: str) -> None:
         """The runnable is done with the worker (queued behind its last signals)."""
-        self._finished_workers.pop(task_id, None)
-        self._active_workers.pop(task_id, None)  # cancelled: it never finished
+        worker = self._finished_workers.pop(task_id, None)
+        cancelled = self._active_workers.pop(task_id, None)  # it never finished
+        worker = worker or cancelled
+        if worker is not None and shiboken6.isValid(worker):
+            worker.deleteLater()
 
 
 class _TaskSchedulerProxy:
