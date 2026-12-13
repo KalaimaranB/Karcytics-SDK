@@ -72,6 +72,13 @@ class _LockedPaint:
         _base_paint = super().paintEvent  # type: ignore[misc]  # the canvas base, after this mixin
         self.raster_lock.try_run(lambda: _base_paint(event), self._retry_update)
 
+    def draw_idle(self) -> None:
+        """Hidden, only note that a draw is due: the paint when it is shown draws it once."""
+        if self.isVisible():  # type: ignore[attr-defined]  # a QWidget, after this mixin
+            super().draw_idle()  # type: ignore[misc]  # the canvas base, after this mixin
+        else:
+            self._draw_pending = True  # matplotlib's flag; its paintEvent acts on it
+
     def draw(self) -> None:
         self.raster_lock.try_run(self._draw_now, self._retry_draw)
 
