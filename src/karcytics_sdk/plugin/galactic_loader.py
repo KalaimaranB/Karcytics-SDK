@@ -34,9 +34,11 @@ QML_PATH = Path(__file__).parent / "galactic_loader.qml"
 
 
 class GalacticLoader(QQuickWidget):
-    """A cinematic hyperspace loading screen, rendered on its own scene-graph
-    thread so it stays smooth even while this process's main thread is
-    blocked importing heavy analysis libraries (matplotlib/umap/sklearn/...).
+    """A cinematic hyperspace loading screen.
+
+    A QQuickWidget draws on the GUI thread, so it freezes whenever this
+    process blocks that thread (imports, building widgets, plots). The Hub can
+    show the loading screen from its own process instead: see hidden_start.py.
     """
 
     warp_out_finished = Signal()

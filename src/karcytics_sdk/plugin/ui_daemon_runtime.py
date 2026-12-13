@@ -130,12 +130,16 @@ def _resolve_app_icon_path(icon_path: str | Path | None) -> Path | None:
     return candidate if candidate is not None and candidate.exists() else None
 
 
+_write_lock = threading.Lock()
+
+
 def write_frame(data: dict[str, Any]) -> None:
-    """Write a length-prefixed msgpack frame to stdout."""
+    """Write a length-prefixed msgpack frame to stdout, from any thread."""
     payload = msgpack.packb(data, use_bin_type=True)
     header = struct.pack(">I", len(payload))
-    sys.stdout.buffer.write(header + payload)
-    sys.stdout.buffer.flush()
+    with _write_lock:
+        sys.stdout.buffer.write(header + payload)
+        sys.stdout.buffer.flush()
 
 
 def _hard_exit(code: int) -> None:
@@ -786,7 +790,7 @@ def _reveal_panel_behind_loader(loader: Any, panel: QWidget, window: ClosableMai
         loader.warp_out()
 
 
-def run(  # noqa: C901, PLR0913, PLR0915
+def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     panel_factory: Callable[[], QWidget],
     *,
     window_title: str = "Karcytics Module",
@@ -805,7 +809,8 @@ def run(  # noqa: C901, PLR0913, PLR0915
     Built-in request handlers: `exit` / `close_requested` (closes the
     window and quits), `theme_changed` (calls the panel's
     `_apply_theme_styles()` if it has one), `focus` (raises and activates
-    the window), `inject_workflow` (calls `panel.load_workflow`).
+    the window), `reveal` (puts a window started hidden on screen, see
+    hidden_start.py), `inject_workflow` (calls `panel.load_workflow`).
     Pass `extra_handlers` for anything plugin-specific
     rather than forking this function.
 
@@ -919,16 +924,23 @@ def run(  # noqa: C901, PLR0913, PLR0915
     # call sites need no changes at all.
     window.project_manager = _fetch_project_manager(logger)
 
-    # The loader stands in for the real panel until it's built — window.show()
-    # and "ready" don't wait on panel_factory() below (see that block's own
+    # The Hub can show the loading screen itself (see hidden_start.py); this
+    # window then stays off screen until it asks for it. Otherwise the loader
+    # stands in for the real panel until it's built — window.show() and
+    # "ready" don't wait on panel_factory() below (see that block's own
     # comment for why not), so there needs to be *something* to show the
-    # instant the window appears. GalacticLoader renders on its own scene-
-    # graph thread, so it stays smooth even while this process's main thread
-    # is blocked importing heavy analysis libraries during Phase 1/2.
-    from .galactic_loader import GalacticLoader
+    # instant the window appears. It draws on this thread, so it freezes
+    # whenever Phase 1/2 blocks it.
+    from .hidden_start import HiddenStart, requested_geometry
 
-    loader = GalacticLoader()
-    loader.set_module(window_title)
+    host_shows_loader, host_geometry = requested_geometry()
+    hidden_start: HiddenStart | None = None
+    loader: Any | None = None
+    if not host_shows_loader:
+        from .galactic_loader import GalacticLoader
+
+        loader = GalacticLoader()
+        loader.set_module(window_title)
     # setCentralWidget() alone should be enough for QMainWindow's own
     # layout to size its central widget automatically — window.set_overlay()
     # is for *after* the swap below, once loader is a plain floating child
@@ -943,8 +955,9 @@ def run(  # noqa: C901, PLR0913, PLR0915
     # small box in the corner. An explicit resize() here to the window's own
     # (already-set, non-default) size removes that dependency on layout
     # timing entirely.
-    loader.resize(window.size())
-    window.setCentralWidget(loader)
+    if loader is not None:
+        loader.resize(window.size())
+        window.setCentralWidget(loader)
 
     panel: QWidget | None = None
 
@@ -988,7 +1001,16 @@ def run(  # noqa: C901, PLR0913, PLR0915
 
     dispatcher.register("theme_changed", _handle_theme_changed)
 
+    def _handle_reveal(kwargs: dict[str, Any]) -> dict[str, Any]:
+        if hidden_start is not None:
+            hidden_start.reveal(kwargs.get("geometry"), bool(kwargs.get("maximized")))
+        return {"status": "ok"}
+
+    dispatcher.register("reveal", _handle_reveal)
+
     def _handle_focus(_kwargs: dict[str, Any]) -> dict[str, Any]:
+        if hidden_start is not None and hidden_start.hidden:
+            return {"status": "ok"}  # nothing on screen to bring forward yet
         window.raise_()
         window.activateWindow()
         return {"status": "ok"}
@@ -1128,7 +1150,10 @@ def run(  # noqa: C901, PLR0913, PLR0915
     reader = _RequestReader(bridge, logger)
     reader.start()
 
-    window.showMaximized()
+    if host_shows_loader:
+        hidden_start = HiddenStart(window, host_geometry, lambda: send_event("window_revealed", {}))
+    else:
+        window.showMaximized()
     # .show() alone doesn't reliably make this a genuinely activated,
     # frontmost app on macOS for a bare interpreter process spawned via
     # subprocess (no .app bundle/Info.plist) — and an app that never
@@ -1136,13 +1161,18 @@ def run(  # noqa: C901, PLR0913, PLR0915
     # global menu bar at all ("menu options ... not available in the
     # plugins"). Forcing activation here is a no-op on platforms where
     # .show() already did it.
-    window.raise_()
-    window.activateWindow()
+    if not host_shows_loader:
+        window.raise_()
+        window.activateWindow()
     geometry = window.geometry()
     logger.info("Worker ready.", extra={"log_event": "worker_ready"})
     send_event(
         "ready",
-        {"geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()]},
+        {
+            "geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
+            # Whether the Hub's loading window stays up until `reveal`.
+            "hidden": host_shows_loader,
+        },
     )
 
     send_event("loading_progress", {"message": "Constructing module interface…"})
@@ -1195,7 +1225,8 @@ def run(  # noqa: C901, PLR0913, PLR0915
     # ownership handling of a *previous* central widget varies across Qt
     # versions, and this widget must survive the swap to keep animating on
     # top of the real panel, not be silently deleted out from under it.
-    loader.setParent(None)
+    if loader is not None:
+        loader.setParent(None)
     window.setCentralWidget(panel)
     _add_license_footer(window, panel)
     # setCentralWidget() only *schedules* a layout pass — it doesn't run one
@@ -1207,11 +1238,17 @@ def run(  # noqa: C901, PLR0913, PLR0915
     # the window's actual size — same class of bug as the loader's own
     # startup sizing fix above, just one step later in the sequence.
     panel.resize(window.size())
-    loader.setParent(window)
-    window.set_overlay(loader)
-    loader.raise_()
-    loader.show()
-    _reveal_panel_behind_loader(loader, panel, window)
+    if loader is not None:
+        loader.setParent(window)
+        window.set_overlay(loader)
+        loader.raise_()
+        loader.show()
+        _reveal_panel_behind_loader(loader, panel, window)
+    elif hasattr(panel, "data_ready"):
+        if hasattr(panel, "panel_ready"):
+            panel.panel_ready.connect(lambda: send_event("loading_progress", {"message": "Rendering workspace…"}))
+    else:
+        send_event("panel_data_ready", {})  # nothing more to wait for
 
     if hasattr(panel, "begin_async_init"):
         # Deliberately deferred to *after* the ready handshake above, not

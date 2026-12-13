@@ -7,6 +7,7 @@ processes running in plugin virtual environments.
 from __future__ import annotations
 
 import itertools
+import json
 import os
 import queue
 import select
@@ -631,6 +632,9 @@ class PluginUIDaemon(QObject):
         # "pending_workflow", False)` to learn that.
         self.pending_workflow: bool = False
         self.pending_academy_handoff: bool = False
+        # [x, y, width, height] of a loading window the Hub is showing for the
+        # next start: the module then starts hidden (see hidden_start.py).
+        self.host_loader_geometry: list[int] | None = None
         self._proc: subprocess.Popen | None = None
         self._start_lock = threading.Lock()
         self._next_request_id = itertools.count(1)
@@ -791,6 +795,26 @@ class PluginUIDaemon(QObject):
         """
         self._abort_start.set()
 
+    def _start_options(self) -> dict[str, str]:
+        """What the next start should know, as environment variables."""
+        extra_env = {
+            "PYTHONUNBUFFERED": "1",
+            "KARCYTICS_PLUGIN_ID": self.plugin_id,
+        }
+        if self.pending_workflow:
+            extra_env["KARCYTICS_PENDING_WORKFLOW"] = "1"
+        if getattr(self, "pending_academy_handoff", False):
+            extra_env["KARCYTICS_ACADEMY_HANDOFF"] = "1"
+        if self.host_loader_geometry is not None:
+            extra_env["KARCYTICS_HOST_LOADER"] = json.dumps(self.host_loader_geometry)
+        if self._core_services_port is not None:
+            extra_env["KARCYTICS_CORE_SERVICES_PORT"] = str(self._core_services_port)
+        if self._core_services_token is not None:
+            extra_env["KARCYTICS_CORE_SERVICES_TOKEN"] = self._core_services_token
+        if self._core_icon_path is not None:
+            extra_env["KARCYTICS_CORE_ICON_PATH"] = self._core_icon_path
+        return extra_env
+
     def _start_process(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Start the worker subprocess, wait for its ready frame, and start reading."""
         self._terminate_process()
@@ -811,21 +835,7 @@ class PluginUIDaemon(QObject):
         if sys.platform == "win32":
             sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
-        extra_env = {
-            "PYTHONUNBUFFERED": "1",
-            "KARCYTICS_PLUGIN_ID": self.plugin_id,
-        }
-        if self.pending_workflow:
-            extra_env["KARCYTICS_PENDING_WORKFLOW"] = "1"
-        if getattr(self, "pending_academy_handoff", False):
-            extra_env["KARCYTICS_ACADEMY_HANDOFF"] = "1"
-        if self._core_services_port is not None:
-            extra_env["KARCYTICS_CORE_SERVICES_PORT"] = str(self._core_services_port)
-        if self._core_services_token is not None:
-            extra_env["KARCYTICS_CORE_SERVICES_TOKEN"] = self._core_services_token
-        if self._core_icon_path is not None:
-            extra_env["KARCYTICS_CORE_ICON_PATH"] = self._core_icon_path
-        env = _build_worker_env(extra_env)
+        env = _build_worker_env(self._start_options())
 
         start_time = time.monotonic()
         self._proc = subprocess.Popen(

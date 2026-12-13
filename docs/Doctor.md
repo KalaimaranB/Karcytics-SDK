@@ -57,6 +57,7 @@ A finding that is genuinely fine can be allowed in place, with a reason:
 def build_menu(self):  # karcytics: allow KS302 - one flat list of menu entries, splitting it hides the order
     ...
 
+
 # karcytics: allow KS342 - the driver is the documented owner of this cache
 cache = driver._cache
 ```
