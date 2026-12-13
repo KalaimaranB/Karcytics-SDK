@@ -3,11 +3,12 @@
 import time
 
 import pytest
+from PySide6.QtCore import QRect
 from PySide6.QtWidgets import QApplication
 
 from karcytics_sdk.host.core_services import CoreServicesServer
 from karcytics_sdk.plugin.daemon import PluginUIDaemon
-from karcytics_sdk.plugin.hidden_start import HOST_LOADER_ENV, requested_geometry
+from karcytics_sdk.plugin.hidden_start import HOST_LOADER_ENV, match_frame, requested_geometry
 
 WORKER = """
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -118,3 +119,16 @@ def test_requested_geometry(monkeypatch, value, expected):
     if value is not None:
         monkeypatch.setenv(HOST_LOADER_ENV, value)
     assert requested_geometry() == expected
+
+
+@pytest.mark.parametrize(
+    ("contents", "title_bar", "expected"),
+    [
+        (QRect(0, 65, 1728, 976), 28, QRect(0, 61, 1728, 980)),  # the Hub's title bar is taller
+        (QRect(0, 61, 1728, 980), 32, QRect(0, 65, 1728, 976)),  # and shorter
+        (QRect(0, 61, 1728, 980), 28, QRect(0, 61, 1728, 980)),
+        (QRect(200, 300, 900, 600), 28, QRect(200, 300, 900, 600)),  # not filling the screen
+    ],
+)
+def test_the_window_fills_the_same_space_as_the_loader(contents, title_bar, expected):
+    assert match_frame(contents, title_bar, screen_top=33) == expected
