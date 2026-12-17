@@ -1,8 +1,31 @@
 """Unit tests for karcytics_sdk.plugin.daemon.PluginDaemon."""
 
+import sys
+from pathlib import Path
+
 import pytest
 
-from karcytics_sdk.plugin.daemon import PluginDaemon, _build_worker_env
+from karcytics_sdk.plugin.daemon import PluginDaemon, PluginUIDaemon, _build_worker_env
+
+
+@pytest.mark.parametrize("cls", [PluginDaemon, PluginUIDaemon])
+def test_resolve_python_executable_refuses_hub_fallback_when_frozen(cls, monkeypatch):
+    """A shipped (frozen) build must never run an installed plugin under the
+    Hub's own interpreter: that re-breaks process isolation and, under macOS
+    library validation, crashes loading the plugin's unsigned native code.
+    When no per-plugin .venv interpreter exists, the resolver raises in a
+    frozen build and only falls back to sys.executable when running from source.
+    """
+    daemon = cls("no_such_plugin_without_a_venv")
+
+    # Running from source: the dev's own interpreter is an acceptable fallback.
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert daemon._resolve_plugin_python_executable() == Path(sys.executable)
+
+    # Shipped build: refuse to borrow the Hub interpreter.
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    with pytest.raises(FileNotFoundError, match="must run in its own environment"):
+        daemon._resolve_plugin_python_executable()
 
 
 def test_build_worker_env_strips_frozen_hub_library_paths(monkeypatch):

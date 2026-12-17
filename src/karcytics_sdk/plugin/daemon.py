@@ -198,6 +198,20 @@ class PluginDaemon(QObject):
             if c.exists():
                 return c
 
+        # No per-plugin interpreter found. Falling back to the Hub's own
+        # interpreter would run the plugin's (locally built, unsigned) native
+        # code *inside the Hub process* — defeating the isolation guarantee and,
+        # under a notarized macOS build with library validation enabled,
+        # crashing on the first unsigned .so load. In a shipped (frozen) build
+        # an installed module must have its own .venv; fail loudly instead of
+        # silently borrowing the Hub interpreter. Running from source keeps the
+        # fallback (the dev's own interpreter can load a plugin under test).
+        if getattr(sys, "frozen", False):
+            raise FileNotFoundError(
+                f"No .venv interpreter found for plugin '{self.plugin_id}' under {venv_dir}. "
+                "An installed module must run in its own environment; refusing to fall back "
+                "to the Hub interpreter."
+            )
         return Path(sys.executable)
 
     def _resolve_daemon_script(self) -> Path:
@@ -737,6 +751,20 @@ class PluginUIDaemon(QObject):
             if c.exists():
                 return c
 
+        # No per-plugin interpreter found. Falling back to the Hub's own
+        # interpreter would run the plugin's (locally built, unsigned) native
+        # code *inside the Hub process* — defeating the isolation guarantee and,
+        # under a notarized macOS build with library validation enabled,
+        # crashing on the first unsigned .so load. In a shipped (frozen) build
+        # an installed module must have its own .venv; fail loudly instead of
+        # silently borrowing the Hub interpreter. Running from source keeps the
+        # fallback (the dev's own interpreter can load a plugin under test).
+        if getattr(sys, "frozen", False):
+            raise FileNotFoundError(
+                f"No .venv interpreter found for plugin '{self.plugin_id}' under {venv_dir}. "
+                "An installed module must run in its own environment; refusing to fall back "
+                "to the Hub interpreter."
+            )
         return Path(sys.executable)
 
     def _resolve_daemon_script(self) -> Path:
