@@ -73,7 +73,26 @@ class TrustChain:
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("karcytics-signer")
 
-MANDATORY_EXTENSIONS = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
+# .so/.pyd are compiled Python extensions; .dylib/.dll are native shared libraries. A
+# semi-compiled plugin ships its logic as these, so they must be signed and verified exactly
+# like .py source — otherwise a compiled module could be swapped without tripping integrity.
+# (The trust_manager "covert backdoor" audit keeps its own, separate executable-extension set:
+# a plugin's .venv is full of unsigned .so and must not be flagged by that audit.)
+MANDATORY_EXTENSIONS = {
+    ".py",
+    ".pyw",
+    ".qml",
+    ".json",
+    ".yml",
+    ".yaml",
+    ".fcs",
+    ".png",
+    ".jpg",
+    ".so",
+    ".pyd",
+    ".dylib",
+    ".dll",
+}
 IGNORE_LIST = {
     ".DS_Store",
     "Thumbs.db",
@@ -216,12 +235,18 @@ class PluginSigner:
                 raise TypeError("Key is not a valid Ed25519PrivateKey")
             return key
 
-    def sign_plugin(self, plugin_path: Path, released_at: str | None = None):  # noqa: C901, PLR0915
+    def sign_plugin(  # noqa: C901, PLR0915
+        self, plugin_path: Path, released_at: str | None = None, *, walk: bool = False
+    ):
         """Generates security.json with manifest binding hash and creates signature.bin.
 
         Stamps ``released_at`` into pyproject.toml first, so the signed manifest carries the
         release date the Hub checks against a license's update period. Default: today for a new
         version, otherwise the date already there (see ``default_released_at``).
+
+        ``walk`` forces a pruned filesystem walk instead of ``git ls-files`` (see
+        ``_discover_files``): the compiled-signing mode, so a release's freshly built, untracked
+        .so/.pyd are discovered and signed.
         """
         private_key = self.load_private_key()
         public_key = private_key.public_key()
@@ -246,7 +271,7 @@ class PluginSigner:
         custom_excl = {e.rstrip("/") for e in (manifest.get("custom_exclusions") or [])}
         active_ignore = IGNORE_LIST | custom_excl
         hashes = {}
-        for rel_path in self._discover_files(plugin_path):
+        for rel_path in self._discover_files(plugin_path, walk=walk, prune_dirs=active_ignore):
             path_parts = rel_path.split("/")
             if any(part in active_ignore for part in path_parts):
                 continue
@@ -456,7 +481,9 @@ class PluginSigner:
 
         logger.info(f"Delegation file created: {output_file}")
 
-    def _discover_files(self, plugin_path: Path) -> list[str]:
+    def _discover_files(
+        self, plugin_path: Path, *, walk: bool = False, prune_dirs: set[str] | None = None
+    ) -> list[str]:
         """Return the plugin's candidate files as forward-slash-separated relative paths.
 
         Prefers `git ls-files` so anything gitignored - a venv, local
@@ -468,22 +495,39 @@ class PluginSigner:
 
         Falls back to a raw filesystem walk (the old behavior) only when
         plugin_path isn't inside a git repository at all.
+
+        When ``walk`` is True the filesystem walk is used unconditionally,
+        even inside a git repo. This is the compiled-signing mode: a release
+        pipeline compiles .py -> .so/.pyd into a clean staging checkout, and
+        those freshly built binaries are untracked, so `git ls-files` would
+        silently omit exactly the files that now carry the plugin's logic.
+        The walk prunes ``prune_dirs`` in place (the caller passes its active
+        ignore set) so it never descends into the plugin's own `.venv` - which
+        is full of unsigned third-party .so that must never be signed - or
+        other ignored zones.
         """
-        try:
-            result = subprocess.run(  # noqa: S603
-                ["git", "-C", str(plugin_path), "ls-files"],  # noqa: S607
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            return sorted(line for line in result.stdout.splitlines() if line)
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            paths = []
-            for root, _dirs, files in os.walk(plugin_path):
-                for file in files:
-                    rel = os.path.relpath(os.path.join(root, file), plugin_path)
-                    paths.append(rel.replace(os.sep, "/"))
-            return sorted(paths)
+        if not walk:
+            try:
+                result = subprocess.run(  # noqa: S603
+                    ["git", "-C", str(plugin_path), "ls-files"],  # noqa: S607
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return sorted(line for line in result.stdout.splitlines() if line)
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                pass
+
+        prune = prune_dirs or set()
+        paths = []
+        for root, dirs, files in os.walk(plugin_path):
+            # Prune ignored directories in place so os.walk never descends into
+            # them (.venv especially: thousands of files and its own .so).
+            dirs[:] = [d for d in dirs if d not in prune]
+            for file in files:
+                rel = os.path.relpath(os.path.join(root, file), plugin_path)
+                paths.append(rel.replace(os.sep, "/"))
+        return sorted(paths)
 
     def _hash_file(self, path: Path) -> str:
         hasher = hashlib.sha256()
@@ -537,6 +581,14 @@ def main():
 
     sign_parser = subparsers.add_parser("sign")
     sign_parser.add_argument("path", help="Path to plugin folder")
+    sign_parser.add_argument(
+        "--walk",
+        "--compiled",
+        dest="walk",
+        action="store_true",
+        help="Sign by a pruned filesystem walk instead of git ls-files, so freshly built, "
+        "untracked .so/.pyd in a compiled release staging dir are discovered and signed.",
+    )
 
     project_sign_parser = subparsers.add_parser("project-sign")
     project_sign_parser.add_argument("path", help="Path to plugin folder")
@@ -563,7 +615,7 @@ def main():
     if args.command == "init":
         signer.init_identity()
     elif args.command == "sign":
-        signer.sign_plugin(Path(args.path))
+        signer.sign_plugin(Path(args.path), walk=getattr(args, "walk", False))
     elif args.command == "project-sign":
         pem_str = os.environ.get(args.key_env)
         if not pem_str:

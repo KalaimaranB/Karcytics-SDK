@@ -72,8 +72,26 @@ class TrustManager:
         "dev_cert.bin",
     }
 
-    # Files that MUST be signed and are never ignored in standard zones
-    MANDATORY_EXTENSIONS = {".py", ".pyw", ".qml", ".json", ".yml", ".yaml", ".fcs", ".png", ".jpg"}
+    # Files that MUST be signed and are never ignored in standard zones.
+    # .so/.pyd (compiled Python extensions) and .dylib/.dll (native shared libraries) are here so
+    # a semi-compiled plugin's shipped logic is verified exactly like .py source. This set is NOT
+    # the same as the "covert backdoor" audit's executable set below: that audit must never flag a
+    # plugin's own .venv, which is full of unsigned .so by design.
+    MANDATORY_EXTENSIONS = {
+        ".py",
+        ".pyw",
+        ".qml",
+        ".json",
+        ".yml",
+        ".yaml",
+        ".fcs",
+        ".png",
+        ".jpg",
+        ".so",
+        ".pyd",
+        ".dylib",
+        ".dll",
+    }
 
     def __init__(self, root_public_key: ed25519.Ed25519PublicKey | None = None):
         """Initialize the manager with a Root Public Key and local overrides."""

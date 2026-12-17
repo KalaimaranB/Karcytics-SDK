@@ -7,7 +7,91 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from karcytics_sdk.host.sign_plugin import PluginSigner, SecurityValidationError, TrustChain, main
+from karcytics_sdk.host.sign_plugin import (
+    MANDATORY_EXTENSIONS as SIGN_MANDATORY_EXTENSIONS,
+)
+from karcytics_sdk.host.sign_plugin import (
+    PluginSigner,
+    SecurityValidationError,
+    TrustChain,
+    main,
+)
+from karcytics_sdk.host.trust_manager import TrustManager
+
+
+def _make_signer(tmp_path):
+    signer = PluginSigner()
+    signer.dev_dir = tmp_path / "dev"
+    signer.private_key_path = signer.dev_dir / "private.key"
+    signer.public_key_path = signer.dev_dir / "public.pub"
+    signer.delegation_path = signer.dev_dir / "delegation.json"
+    signer.init_identity()
+    return signer
+
+
+def _git_plugin(plugin_path):
+    plugin_path.mkdir()
+    subprocess.run(["git", "init"], cwd=plugin_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=plugin_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=plugin_path, check=True)
+    (plugin_path / "pyproject.toml").write_text(
+        '[project]\nname = "MyPlugin"\nversion = "1.0.0"\n'
+        '[tool.karcytics.plugin]\nid = "my_plugin"\nentry_point = "m:f"\n'
+        'authors = [{name = "Test", role = "Developer"}]\n'
+    )
+    (plugin_path / "main.py").write_text("print(1)")
+    subprocess.run(["git", "add", "pyproject.toml", "main.py"], cwd=plugin_path, check=True)
+
+
+def test_mandatory_extensions_cover_compiled_binaries():
+    """Both the signer and the verifier must treat compiled extensions
+    (.so/.pyd) and native shared libraries (.dylib/.dll) as mandatory-to-sign,
+    or a semi-compiled plugin's shipped logic would escape integrity checks.
+    """
+    compiled = {".so", ".pyd", ".dylib", ".dll"}
+    assert compiled <= SIGN_MANDATORY_EXTENSIONS
+    assert compiled <= TrustManager.MANDATORY_EXTENSIONS
+
+
+def test_sign_walk_mode_signs_untracked_compiled_binaries(tmp_path):
+    """A release pipeline compiles .py -> .so into a clean checkout; those
+    binaries are untracked, so `git ls-files` (default sign) omits them. --walk
+    must sign them so the shipped compiled modules are covered.
+    """
+    signer = _make_signer(tmp_path)
+    plugin_path = tmp_path / "my_plugin"
+    _git_plugin(plugin_path)
+    # Freshly "compiled" module, never git-added:
+    (plugin_path / "analysis.so").write_bytes(b"\x7fELF fake compiled module")
+
+    # Default (git ls-files) path: the untracked .so is not signed.
+    signer.sign_plugin(plugin_path)
+    hashes = json.loads((plugin_path / "security.json").read_text())["hashes"]
+    assert "analysis.so" not in hashes
+
+    # --walk: the compiled module is discovered and signed.
+    signer.sign_plugin(plugin_path, walk=True)
+    hashes = json.loads((plugin_path / "security.json").read_text())["hashes"]
+    assert "analysis.so" in hashes
+    assert "main.py" in hashes
+
+
+def test_sign_walk_mode_prunes_venv(tmp_path):
+    """--walk must never sign the plugin's own .venv, which is full of
+    unsigned third-party .so by design — pruning it is what keeps a compiled
+    release signing only the plugin's own binaries.
+    """
+    signer = _make_signer(tmp_path)
+    plugin_path = tmp_path / "my_plugin"
+    _git_plugin(plugin_path)
+    venv_so = plugin_path / ".venv" / "lib" / "site-packages" / "numpy" / "_core.so"
+    venv_so.parent.mkdir(parents=True)
+    venv_so.write_bytes(b"third-party binary")
+
+    signer.sign_plugin(plugin_path, walk=True)
+
+    hashes = json.loads((plugin_path / "security.json").read_text())["hashes"]
+    assert not any(".venv" in rel for rel in hashes), f".venv leaked into the signed ledger: {hashes}"
 
 
 def test_sign_plugin_ignores_gitignored_files(tmp_path):
