@@ -137,19 +137,28 @@ class RunningDaemon:
 
 
 @contextmanager
-def spawn_ui_daemon(
+def spawn_ui_daemon(  # noqa: PLR0913  (the extras are keyword-only)
     script: Path,
     cwd: Path,
     hub_colors: dict[str, str] | None = None,
     python: str = sys.executable,
+    *,
+    launch_token: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> Iterator[RunningDaemon]:
     """Start ``script`` the way ``PluginUIDaemon`` does, against a stand-in Hub.
 
     A minimal ``CoreServicesServer`` answers ``theme.get_current_colors``:
     the daemon runtime confirms the Hub's theme before building any UI and
     never reaches "ready" without it. The process is killed on exit.
+
+    ``launch_token`` is sent as the first stdin frame, as the Hub does for a
+    module that needs one (see ``karcytics_sdk.security.launch``).
+    ``extra_env`` is added to the child's environment, e.g. a ``HOME`` that
+    holds a test install id.
     """
     from karcytics_sdk.host.core_services import CoreServicesServer
+    from karcytics_sdk.security.launch import LAUNCH_FRAME_ENV, encode_launch_frame
 
     colors = dict(hub_colors or DEFAULT_HUB_COLORS)
     server = CoreServicesServer()
@@ -165,6 +174,10 @@ def spawn_ui_daemon(
     # A native crash (e.g. a Windows access violation) then prints every
     # thread's Python stack to stderr instead of leaving only an exit code.
     env["PYTHONFAULTHANDLER"] = "1"
+    env.pop(LAUNCH_FRAME_ENV, None)
+    if launch_token:
+        env[LAUNCH_FRAME_ENV] = "1"
+    env.update(extra_env or {})
     proc = subprocess.Popen(
         [python, str(script)],
         stdin=subprocess.PIPE,
@@ -173,6 +186,9 @@ def spawn_ui_daemon(
         cwd=cwd,
         env=env,
     )
+    if launch_token and proc.stdin is not None:
+        proc.stdin.write(encode_launch_frame(launch_token))
+        proc.stdin.flush()
     try:
         yield RunningDaemon(proc, DaemonIO(proc))
     finally:

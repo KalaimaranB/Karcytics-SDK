@@ -89,3 +89,31 @@ def test_after_exit_stderr_is_complete_and_crashes_would_be_traced(fake_daemon, 
 
     assert "port=" in stderr
     assert "faulthandler=True" in stderr
+
+
+_TOKEN_DAEMON = textwrap.dedent(
+    """
+    import os, struct, sys
+    import msgpack
+    from karcytics_sdk.security.launch import read_launch_token
+
+    token = read_launch_token()
+
+    def send(frame):
+        payload = msgpack.packb(frame, use_bin_type=True)
+        sys.stdout.buffer.write(struct.pack(">I", len(payload)) + payload)
+        sys.stdout.buffer.flush()
+
+    send({"kind": "event", "topic": "ready", "payload": {"token": token, "marker": os.environ.get("MARKER")}})
+    """
+)
+
+
+@pytest.mark.parametrize("token", ["signed.token", None])
+def test_launch_token_and_extra_env_reach_the_daemon(tmp_path, token):
+    script = tmp_path / "token_daemon.py"
+    script.write_text(_TOKEN_DAEMON)
+    with spawn_ui_daemon(script, cwd=tmp_path, launch_token=token, extra_env={"MARKER": "here"}) as daemon:
+        frame = daemon.io.wait_for_event("ready", "no ready", timeout=10)
+
+    assert frame["payload"] == {"token": token, "marker": "here"}
