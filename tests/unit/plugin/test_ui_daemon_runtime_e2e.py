@@ -690,3 +690,59 @@ def test_inject_workflow_failure_sends_workflow_injection_failed_event(failing_l
     PluginUIDaemon.stop_instance(plugin_id)
 
     PluginUIDaemon.stop_instance(plugin_id)
+
+
+@pytest.fixture
+def token_aware_worker_script(tmp_path):
+    """A ui_daemon.py whose shim reads the token itself, as a compiled plugin's does."""
+    script_path = tmp_path / "token_ui_daemon.py"
+    script_path.write_text(
+        """
+from PySide6.QtWidgets import QLabel
+
+from karcytics_sdk.security.launch import inherited_launch_token, read_launch_token
+from karcytics_sdk.plugin.ui_daemon_runtime import run
+
+SHIM_TOKEN = read_launch_token()
+
+if __name__ == "__main__":
+    run(
+        lambda: QLabel("token aware"),
+        window_title="Token Test Module",
+        extra_handlers={"token": lambda _kw: {"shim": SHIM_TOKEN, "inherited": inherited_launch_token()}},
+    )
+""",
+        encoding="utf-8",
+    )
+    return script_path
+
+
+@pytest.fixture
+def launch_provider():
+    from karcytics_sdk.plugin import daemon as daemon_mod
+
+    yield daemon_mod.set_launch_token_provider
+    daemon_mod.set_launch_token_provider(None)
+
+
+def test_ui_daemon_hands_the_token_to_the_shim_and_keeps_requests_in_step(token_aware_worker_script, launch_provider):
+    launch_provider(lambda pid: f"signed.{pid}")
+    plugin_id = "test_runtime_launch_token"
+    try:
+        daemon = PluginUIDaemon.start_instance(plugin_id, daemon_script_path=token_aware_worker_script)
+        token = f"signed.{plugin_id}"
+        assert daemon.call("token", {}) == {"shim": token, "inherited": token}
+        assert daemon.call("focus", {}).get("status") == "ok"
+    finally:
+        PluginUIDaemon.stop_instance(plugin_id)
+
+
+def test_ui_runtime_consumes_a_token_the_shim_never_read(minimal_worker_script, launch_provider):
+    """A plugin whose ui_daemon.py ignores the token must still see requests in step."""
+    launch_provider(lambda pid: f"signed.{pid}")
+    plugin_id = "test_runtime_unread_token"
+    try:
+        daemon = PluginUIDaemon.start_instance(plugin_id, daemon_script_path=minimal_worker_script)
+        assert daemon.call("focus", {}).get("status") == "ok"
+    finally:
+        PluginUIDaemon.stop_instance(plugin_id)

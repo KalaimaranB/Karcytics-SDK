@@ -33,6 +33,8 @@ from PySide6.QtCore import QMetaObject, QObject, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox, QStatusBar, QWidget
 
+from karcytics_sdk.security.launch import LaunchFrameError, read_launch_token, refuse_launch
+
 from .logging import get_logger
 
 
@@ -852,6 +854,15 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     plugin ships one); when omitted, or the given path doesn't exist, this
     falls back to the Hub's own default icon (see `_resolve_app_icon_path`).
     """
+    # A launch token, when the host sent one, is the first frame on stdin.
+    # Consume it here even if the plugin's own shim already did (the read
+    # happens once per process), so the reader thread below starts on the
+    # first real request. Checking the token is the plugin's job.
+    try:
+        read_launch_token()
+    except LaunchFrameError as e:
+        refuse_launch(str(e))
+
     # numpy must be imported before the stdin-reader thread below starts: on
     # Windows, `import numpy` while another thread is blocked in
     # sys.stdin.buffer.read() deadlocks (numpy/numpy#24290 — numpy's console

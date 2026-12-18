@@ -242,3 +242,124 @@ def test_compute_daemon_gives_up_once_patience_runs_out(tmp_path):
     with pytest.raises(RuntimeError, match="no ready signal after"):
         daemon.ensure_started(timeout=0.2, patience=0.8)
     assert daemon._proc is None
+
+
+# --- launch token frame ------------------------------------------------------
+
+
+@pytest.fixture
+def launch_state(monkeypatch):
+    from karcytics_sdk.plugin import daemon as daemon_mod
+    from karcytics_sdk.security import launch
+
+    launch._reset_for_tests()
+    yield daemon_mod, launch
+    daemon_mod.set_launch_token_provider(None)
+    launch._reset_for_tests()
+
+
+def test_build_worker_env_never_passes_on_a_stale_launch_flag(monkeypatch):
+    """A child told to expect a token frame that never comes blocks on stdin."""
+    monkeypatch.setenv("KARCYTICS_LAUNCH_FRAME", "1")
+    assert "KARCYTICS_LAUNCH_FRAME" not in _build_worker_env({"KARCYTICS_PLUGIN_ID": "x"})
+
+
+def test_launch_token_comes_from_the_provider(launch_state):
+    daemon_mod, _launch = launch_state
+    asked = []
+    daemon_mod.set_launch_token_provider(lambda pid: asked.append(pid) or f"token-for-{pid}")
+    assert daemon_mod._launch_token_for("flow_cytometry") == "token-for-flow_cytometry"
+    assert asked == ["flow_cytometry"]
+
+
+def test_a_provider_that_returns_nothing_or_fails_sends_no_token(launch_state):
+    daemon_mod, _launch = launch_state
+    daemon_mod.set_launch_token_provider(lambda _pid: None)
+    assert daemon_mod._launch_token_for("p") is None
+    daemon_mod.set_launch_token_provider(lambda _pid: "")
+    assert daemon_mod._launch_token_for("p") is None
+
+    def broken(_pid):
+        raise RuntimeError("no key")
+
+    daemon_mod.set_launch_token_provider(broken)
+    assert daemon_mod._launch_token_for("p") is None
+
+
+def test_without_a_provider_a_process_forwards_its_own_token_to_its_own_plugin(launch_state, monkeypatch):
+    daemon_mod, launch = launch_state
+    monkeypatch.setattr(launch, "_token", "inherited.token")
+    monkeypatch.setenv("KARCYTICS_PLUGIN_ID", "flow_cytometry")
+    assert daemon_mod._launch_token_for("flow_cytometry") == "inherited.token"
+    # Never to another plugin's daemon.
+    assert daemon_mod._launch_token_for("gel_blot") is None
+    monkeypatch.delenv("KARCYTICS_PLUGIN_ID")
+    assert daemon_mod._launch_token_for("flow_cytometry") is None
+
+
+def test_exit_reason_names_a_refused_launch():
+    from karcytics_sdk.plugin.daemon import _exit_reason
+    from karcytics_sdk.security.launch import LAUNCH_REFUSED_EXIT_CODE
+
+    class _Proc:
+        returncode = LAUNCH_REFUSED_EXIT_CODE
+
+    assert "refused to start" in _exit_reason(_Proc())  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def token_reading_worker(tmp_path):
+    """A worker that reads its launch token first, then serves requests."""
+    script_path = tmp_path / "token_worker.py"
+    script_path.write_text(
+        """
+import struct
+import sys
+
+import msgpack
+
+from karcytics_sdk.security.launch import read_launch_token
+
+token = read_launch_token()
+
+def write_frame(data):
+    payload = msgpack.packb(data, use_bin_type=True)
+    sys.stdout.buffer.write(struct.pack('>I', len(payload)) + payload)
+    sys.stdout.buffer.flush()
+
+write_frame({"status": "ready"})
+while True:
+    header = sys.stdin.buffer.read(4)
+    if len(header) < 4:
+        break
+    frame = msgpack.unpackb(sys.stdin.buffer.read(struct.unpack('>I', header)[0]), raw=False)
+    if frame.get("method") == "token":
+        write_frame({"status": "ok", "token": token})
+    else:
+        write_frame({"status": "ok", "echo": frame.get("kwargs", {}).get("msg")})
+""",
+        encoding="utf-8",
+    )
+    return script_path
+
+
+def test_daemon_sends_the_token_as_the_first_stdin_frame(launch_state, token_reading_worker):
+    daemon_mod, _launch = launch_state
+    daemon_mod.set_launch_token_provider(lambda pid: f"signed.{pid}")
+    plugin_id = "test_plugin_launch_token"
+    try:
+        daemon = PluginDaemon.get_instance(plugin_id, daemon_script_path=token_reading_worker)
+        assert daemon.call("token", {}) == {"status": "ok", "token": f"signed.{plugin_id}"}
+        # The request stream is still in step after the token frame.
+        assert daemon.call("echo", {"msg": "after"}) == {"status": "ok", "echo": "after"}
+    finally:
+        PluginDaemon.stop_instance(plugin_id)
+
+
+def test_daemon_sends_no_frame_when_there_is_no_token(launch_state, token_reading_worker):
+    plugin_id = "test_plugin_no_launch_token"
+    try:
+        daemon = PluginDaemon.get_instance(plugin_id, daemon_script_path=token_reading_worker)
+        assert daemon.call("token", {}) == {"status": "ok", "token": None}
+    finally:
+        PluginDaemon.stop_instance(plugin_id)

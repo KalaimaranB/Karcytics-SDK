@@ -24,6 +24,13 @@ from typing import Any, ClassVar
 import msgpack
 from PySide6.QtCore import QObject, Signal
 
+from karcytics_sdk.security.launch import (
+    LAUNCH_FRAME_ENV,
+    LAUNCH_REFUSED_EXIT_CODE,
+    encode_launch_frame,
+    inherited_launch_token,
+)
+
 from .logging import get_logger
 from .signals import move_to_gui_thread
 
@@ -61,7 +68,57 @@ class StartCancelled(RuntimeError):  # noqa: N818  # a normal outcome, not an er
 
 def _exit_reason(proc: subprocess.Popen | None) -> str:
     code = proc.returncode if proc is not None else None
+    if code == LAUNCH_REFUSED_EXIT_CODE:
+        return f"the module refused to start without a valid launch (exit code {code})"
     return f"the process exited during startup (exit code {code})"
+
+
+#: Returns the launch token to hand a plugin process (by plugin id), or None.
+LaunchTokenProvider = Callable[[str], "str | None"]
+_launch_token_provider: LaunchTokenProvider | None = None
+
+
+def set_launch_token_provider(provider: LaunchTokenProvider | None) -> None:
+    """Set how every daemon started from here on gets its launch token.
+
+    The Hub sets this once with a function that mints a token for a plugin id,
+    and returns None for a plugin that does not read one: a token frame sent to
+    a plugin that never reads it would be taken for its first request. With no
+    provider set, a process forwards the token it was itself started with to
+    daemons of its own plugin (a module's UI process starting its analysis
+    worker) and sends nothing otherwise. Pass None to go back to that.
+    """
+    global _launch_token_provider
+    _launch_token_provider = provider
+
+
+def _launch_token_for(plugin_id: str) -> str | None:
+    provider = _launch_token_provider
+    if provider is None:
+        if os.environ.get("KARCYTICS_PLUGIN_ID") != plugin_id:
+            return None
+        return inherited_launch_token()
+    try:
+        return provider(plugin_id) or None
+    except Exception:
+        # Start without one: a module that needs a token refuses with a clear
+        # reason, which beats failing the start here with a stack trace.
+        logger.exception(
+            "Could not get a launch token for '%s'.", plugin_id, extra={"log_event": "launch_token_failed"}
+        )
+        return None
+
+
+def _send_launch_frame(proc: subprocess.Popen, token: str, plugin_logger: Any) -> None:
+    """Write the token frame, the first bytes the new process reads on stdin."""
+    if proc.stdin is None:
+        return
+    try:
+        proc.stdin.write(encode_launch_frame(token))
+        proc.stdin.flush()
+    except OSError:
+        # It died already; the ready handshake reports how.
+        plugin_logger.warning("Could not send the launch token frame.", extra={"log_event": "launch_frame_failed"})
 
 
 # A PyInstaller-frozen Hub sets these so its own bootloader can find the Qt/
@@ -97,6 +154,9 @@ def _build_worker_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = os.environ.copy()
     for var in _FROZEN_ENV_VARS_TO_STRIP:
         env.pop(var, None)
+    # Set again by the caller only when it really sends a token frame: a child
+    # told to expect one that never comes would block reading stdin.
+    env.pop(LAUNCH_FRAME_ENV, None)
     if extra:
         env.update(extra)
     return env
@@ -273,6 +333,9 @@ class PluginDaemon(QObject):
                 "KARCYTICS_PLUGIN_ID": self.plugin_id,
             }
         )
+        token = _launch_token_for(self.plugin_id)
+        if token:
+            env[LAUNCH_FRAME_ENV] = "1"
 
         start_time = time.monotonic()
         self._proc = subprocess.Popen(
@@ -283,6 +346,8 @@ class PluginDaemon(QObject):
             env=env,
             **sp_kwargs,
         )
+        if token:
+            _send_launch_frame(self._proc, token, self._logger)
 
         self._stderr_tail.clear()
         self._stderr_thread = threading.Thread(
@@ -864,6 +929,9 @@ class PluginUIDaemon(QObject):
             sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
         env = _build_worker_env(self._start_options())
+        token = _launch_token_for(self.plugin_id)
+        if token:
+            env[LAUNCH_FRAME_ENV] = "1"
 
         start_time = time.monotonic()
         self._proc = subprocess.Popen(
@@ -874,6 +942,8 @@ class PluginUIDaemon(QObject):
             env=env,
             **sp_kwargs,
         )
+        if token:
+            _send_launch_frame(self._proc, token, self._logger)
 
         self._reader_thread = threading.Thread(
             target=self._reader_loop, name=f"ui-daemon-reader-{self.plugin_id}", daemon=True
