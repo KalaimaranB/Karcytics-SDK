@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme_fallback import Colors, Fonts, theme_manager  # a plugin always runs isolated
+from .plugin_theme import Colors, Fonts, theme_manager  # a plugin always runs isolated
 
 
 class StepIndicator(QWidget):

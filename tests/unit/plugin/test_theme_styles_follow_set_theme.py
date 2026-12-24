@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel
 
-from karcytics_sdk.plugin.theme_fallback import DynamicColors, theme_manager
+from karcytics_sdk.plugin.plugin_theme import DynamicColors, theme_manager
 
 
 def test_set_theme_restyles_widgets_styled_with_apply_style(qapp):

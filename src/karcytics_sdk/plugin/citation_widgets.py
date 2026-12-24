@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from . import citations
-from .theme_fallback import Colors, theme_manager
+from .plugin_theme import Colors, theme_manager
 
 
 def _link(url: str, text: str) -> str:

@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from karcytics_sdk.plugin.theme_fallback import resolve_theme
+from karcytics_sdk.plugin.plugin_theme import resolve_theme
 
 Colors, Fonts, theme_manager = resolve_theme()
 
@@ -89,7 +89,7 @@ def apply_global_sdk_styles() -> None:
         QMetaObject.invokeMethod(timer, "start", Qt.ConnectionType.QueuedConnection)
         return
 
-    from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
+    from karcytics_sdk.plugin.plugin_theme import get_contrast_text_color
 
     Colors, Fonts, _ = resolve_theme()
 
@@ -611,7 +611,7 @@ class BioComboBox(QComboBox):
         self.view().window().setMinimumWidth(self.popup_width())
 
     def _apply_theme_styles(self) -> None:
-        from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
+        from karcytics_sdk.plugin.plugin_theme import get_contrast_text_color
 
         Colors, Fonts, _ = resolve_theme()
         selection_text_color = get_contrast_text_color(Colors.ACCENT_PRIMARY)
@@ -992,7 +992,7 @@ class BioMenu(QMenu):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
+        from karcytics_sdk.plugin.plugin_theme import get_contrast_text_color
 
         Colors, Fonts, _ = resolve_theme()
         selection_text_color = get_contrast_text_color(Colors.ACCENT_PRIMARY)

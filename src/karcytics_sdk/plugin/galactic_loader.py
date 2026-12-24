@@ -9,10 +9,10 @@ could drift out of sync.
 
 Only the *Python* wrapper is duplicated, deliberately: the Hub's copy wires
 QML properties to `karcytics.ui.theme.Colors`, this one to
-`theme_fallback.Colors`, because those two processes can never import the
+`plugin_theme.Colors`, because those two processes can never import the
 same theme module (different `.venv`s — the entire point of isolation).
 That's the same "mirror the interface, don't share the module" shape
-`theme_fallback.py` itself already uses for the same reason; each side stays
+`plugin_theme.py` itself already uses for the same reason; each side stays
 a plain, explicit ~20-line binding rather than one shared class routed
 through a runtime environment check.
 """
@@ -26,7 +26,7 @@ from PySide6 import QtCore
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtQuickWidgets import QQuickWidget
 
-from .theme_fallback import Colors
+from .plugin_theme import Colors
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class GalacticLoader(QQuickWidget):
             self.update_colors()
 
     def update_colors(self) -> None:
-        """Apply the current `theme_fallback.Colors` palette to the QML scene."""
+        """Apply the current `plugin_theme.Colors` palette to the QML scene."""
         root = self.rootObject()
         if not root:
             return

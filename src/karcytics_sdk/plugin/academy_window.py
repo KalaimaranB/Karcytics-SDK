@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme_fallback import Colors, Fonts, theme_manager
+from .plugin_theme import Colors, Fonts, theme_manager
 
 _COURSE_COMPLETE_PROGRESS = 100.0
 

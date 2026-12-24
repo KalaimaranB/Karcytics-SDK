@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme_fallback import theme_manager
+from .plugin_theme import theme_manager
 from .tutorial_models import QUESTION_PREDICT, QuestionStep
 
 _ROW_QSS = (

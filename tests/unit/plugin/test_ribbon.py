@@ -1,5 +1,5 @@
+from karcytics_sdk.plugin.plugin_theme import DynamicColors, theme_manager
 from karcytics_sdk.plugin.ribbon import BioRibbon, ThemedToolbarContainer
-from karcytics_sdk.plugin.theme_fallback import DynamicColors, theme_manager
 
 
 def test_themed_toolbar_container_gets_an_objectname_scoped_stylesheet(qapp):

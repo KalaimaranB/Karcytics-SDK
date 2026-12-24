@@ -16,10 +16,10 @@ from PySide6.QtWidgets import QWidget
 from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
 from .events import CentralEventBus
 from .history import UndoHistory
+from .plugin_theme import Colors, theme_manager  # a plugin always runs isolated
 from .runtime_services import diagnostics as _isolated_diagnostics
 from .signals import PluginSignals
 from .state import PluginState
-from .theme_fallback import Colors, theme_manager  # a plugin always runs isolated
 from .toast import STYLE_SUCCESS, STYLE_UPDATE, ToastManager
 from .worker_thread import OneShotWorkerThread
 

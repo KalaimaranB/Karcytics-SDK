@@ -178,7 +178,7 @@ _FUNCTIONAL_RULES = [
         "KS240",
         _W,
         "Hard-coded colour",
-        "Use a Colors token from karcytics_sdk.plugin.theme_fallback so the widget follows the active theme.",
+        "Use a Colors token from karcytics_sdk.plugin.plugin_theme so the widget follows the active theme.",
     ),
     (
         "KS241",

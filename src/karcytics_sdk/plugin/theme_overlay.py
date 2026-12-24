@@ -19,7 +19,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QWidget
 
-from .theme_fallback import Colors
+from .plugin_theme import Colors
 
 TEXT = "Changing theme…"
 _covering: list[QWidget] = []  # the window being covered, while a restyle runs

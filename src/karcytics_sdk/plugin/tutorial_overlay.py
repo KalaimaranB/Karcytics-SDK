@@ -42,8 +42,8 @@ from .academy import (
 from .cyto_character import CytoWidget
 from .dialogs import ask_yes_no
 from .draggable import DraggableMixin
+from .plugin_theme import Colors, theme_manager
 from .question_panel import QuestionPanel
-from .theme_fallback import Colors, theme_manager
 from .tutorial_models import (
     BaseStep,
     BranchingStep,

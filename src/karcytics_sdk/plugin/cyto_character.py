@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from .cyto_costumes import CostumeFactory
 from .draggable import DraggableMixin
 from .effects import apply_glow_effect
-from .theme_fallback import theme_manager
+from .plugin_theme import theme_manager
 
 
 class Particle(QGraphicsEllipseItem):

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme_fallback import Colors, Fonts, theme_manager
+from .plugin_theme import Colors, Fonts, theme_manager
 
 if TYPE_CHECKING:
     from .autosave import WorkflowAutosaveController
@@ -31,7 +31,7 @@ class SDKPreferencesDialog(QDialog):
 
     Styled to match the Hub's own in-process `PreferencesDialog`
     (`karcytics/ui/dialogs/preferences_dialog.py`) — same nav-list/stacked-
-    page layout, same QSS — via `theme_fallback.theme_manager`, so an
+    page layout, same QSS — via `plugin_theme.theme_manager`, so an
     isolated plugin's Preferences dialog looks identical to the Hub's
     regardless of which process built it.
     """

@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from .cyto_character import CytoWidget
-from .theme_fallback import Colors, Fonts, theme_manager
+from .plugin_theme import Colors, Fonts, theme_manager
 
 
 @dataclass(frozen=True)

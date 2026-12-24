@@ -271,7 +271,7 @@ def test_cross_file_rules_are_skipped_for_a_files_run(repo):
 def test_ui_module_without_ui_code_is_info(repo):
     logic = repo.ui("import numpy as np\n\n\ndef stats(x):\n    return np.mean(x)\n")
     widget = _module(repo, "widget", "from karcytics_sdk.plugin import BioButton\n")
-    themed = _module(repo, "themed", "from karcytics_sdk.plugin.theme_fallback import Colors\n")
+    themed = _module(repo, "themed", "from karcytics_sdk.plugin.plugin_theme import Colors\n")
     plot = _module(repo, "plot", "import matplotlib.pyplot as plt\n")
     found = [(f.rule_id, f.path, f.severity.value) for f in _design(repo, ignore=[]) if f.rule_id == "KS330"]
     assert found == [("KS330", logic, "info")]

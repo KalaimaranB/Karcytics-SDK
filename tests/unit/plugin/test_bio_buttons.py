@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from karcytics_sdk.plugin.components import BioButton, BioToggleButton, SecondaryButton
-from karcytics_sdk.plugin.theme_fallback import DynamicColors, Fonts, theme_manager
+from karcytics_sdk.plugin.plugin_theme import DynamicColors, Fonts, theme_manager
 
 
 def test_a_compact_button_is_small_and_follows_the_theme(qapp):

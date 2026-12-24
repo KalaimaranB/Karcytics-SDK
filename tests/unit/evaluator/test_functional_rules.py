@@ -162,7 +162,7 @@ def test_python_threading_is_only_info_in_analysis(repo):
 def test_hard_coded_colours(repo):
     source = (
         '"""Module docstring mentioning #ffffff is prose."""\n'
-        "from karcytics_sdk.plugin.theme_fallback import Colors\n"
+        "from karcytics_sdk.plugin.plugin_theme import Colors\n"
         "a = '#1a2B3c'\n"
         "B = f'color: {Colors.FG_PRIMARY}; background: #00000080;'\n"
         "C = 'see issue #123456789 or item #12'\n"
@@ -227,7 +227,7 @@ def test_a_colour_stylesheet_in_a_theme_hook_follows_the_theme(repo):
     change, so a stylesheet built there is rebuilt with the new colours: not KS242.
     """
     source = (
-        "from karcytics_sdk.plugin.theme_fallback import Colors\n"
+        "from karcytics_sdk.plugin.plugin_theme import Colors\n"
         "class W:\n"
         "    def refresh_styles(self):\n"
         "        self.setStyleSheet(f'color: {Colors.FG_PRIMARY};')\n"

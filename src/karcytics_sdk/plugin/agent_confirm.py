@@ -13,7 +13,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from .theme_fallback import Colors
+from .plugin_theme import Colors
 
 Confirmer = Callable[[str], bool]
 DEFAULT_TIMEOUT_S = 60

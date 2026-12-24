@@ -24,7 +24,7 @@ class AxesColors:
     @classmethod
     def from_theme(cls, *, with_background: bool = True) -> AxesColors:
         """The active theme's secondary text, border and dark background colours."""
-        from ..theme_fallback import Colors
+        from ..plugin_theme import Colors
 
         return cls(Colors.FG_SECONDARY, Colors.BORDER, Colors.BG_DARK if with_background else None)
 

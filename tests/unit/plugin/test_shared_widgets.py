@@ -99,7 +99,7 @@ def test_fit_contents_combo_opens_wide_enough_for_its_longest_item(qtbot):
 
 
 def test_list_widget_themes_its_item_checkboxes(qtbot):
-    from karcytics_sdk.plugin.theme_fallback import Colors
+    from karcytics_sdk.plugin.plugin_theme import Colors
 
     lst = BioListWidget()
     qtbot.addWidget(lst)

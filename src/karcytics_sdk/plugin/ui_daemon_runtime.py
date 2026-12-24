@@ -652,7 +652,7 @@ def _fail_theme_gate(logger: Any, plugin_id: str, message: str) -> None:
     """Report a fatal, diagnosable error to the Hub and terminate — never
     silently render with a guessed palette.
 
-    A themed window built from `theme_fallback`'s hardcoded DARK/LIGHT
+    A themed window built from `plugin_theme`'s hardcoded DARK/LIGHT
     palette would *look* fine while quietly diverging from whatever the
     Hub's user actually has configured (a differently-branded theme, a
     custom accent, ...); nothing about that failure would ever surface. This
@@ -684,11 +684,11 @@ def _fail_theme_gate(logger: Any, plugin_id: str, message: str) -> None:
 
 def _confirm_hub_theme_or_exit(logger: Any, plugin_id: str) -> None:
     """Block until the Hub's real current colors are confirmed, applying them
-    to `theme_fallback.DynamicColors` before any widget is built.
+    to `plugin_theme.DynamicColors` before any widget is built.
 
     Deliberately synchronous and gating, not best-effort: a theme mismatch
     between this window and the Hub is a real regression, not cosmetic, and
-    `theme_fallback`'s DARK/LIGHT palettes existing at all means a broken
+    `plugin_theme`'s DARK/LIGHT palettes existing at all means a broken
     confirmation would otherwise fail *silently* — the window would still
     render, just wrong. Refusing to build one at all keeps that failure loud
     instead.
@@ -717,7 +717,7 @@ def _confirm_hub_theme_or_exit(logger: Any, plugin_id: str) -> None:
         _fail_theme_gate(logger, plugin_id, "Hub returned no theme colors.")
         return
 
-    from .theme_fallback import DynamicColors, theme_manager
+    from .plugin_theme import DynamicColors, theme_manager
 
     DynamicColors.update_from(colors)
     # The name picks theme extras like Cyto's costume. Optional: an older
@@ -994,7 +994,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
         colors = kwargs.get("colors")
         name = kwargs.get("name")
         if name:
-            from .theme_fallback import theme_manager
+            from .plugin_theme import theme_manager
 
             # Before theme_changed fires, so its listeners (Cyto's costume)
             # see the new theme's name, not the old one.
@@ -1002,7 +1002,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
 
         def _restyle() -> None:
             if colors:
-                from .theme_fallback import DynamicColors, theme_manager
+                from .plugin_theme import DynamicColors, theme_manager
 
                 DynamicColors.update_from(colors)
                 theme_manager._apply_dynamic_styles()

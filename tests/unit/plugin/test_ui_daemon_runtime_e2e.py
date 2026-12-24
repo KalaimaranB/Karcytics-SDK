@@ -75,14 +75,14 @@ if __name__ == "__main__":
 @pytest.fixture
 def theme_aware_worker_script(tmp_path):
     """A panel with `_apply_theme_styles()`, reporting back the color it
-    actually sees via `theme_fallback.Colors` each time it's called — proves
+    actually sees via `plugin_theme.Colors` each time it's called — proves
     a `theme_changed` request's `colors` payload really reaches the panel,
     not just that the request gets a `{"status": "ok"}` response.
     """
     script_path = tmp_path / "theme_worker.py"
     code = """
 from PySide6.QtWidgets import QLabel
-from karcytics_sdk.plugin.theme_fallback import Colors
+from karcytics_sdk.plugin.plugin_theme import Colors
 from karcytics_sdk.plugin.ui_daemon_runtime import run, send_event
 
 class Panel(QLabel):
@@ -101,7 +101,7 @@ if __name__ == "__main__":
 
 @pytest.fixture
 def theme_gate_worker_script(tmp_path):
-    """A panel that reports the color it sees from `theme_fallback.Colors`
+    """A panel that reports the color it sees from `plugin_theme.Colors`
     at construction time — *before* `run()` ever calls `send_event("ready")`
     — proving the Hub's real color already landed before any UI was built,
     not applied later via a separate `theme_changed` event.
@@ -109,7 +109,7 @@ def theme_gate_worker_script(tmp_path):
     script_path = tmp_path / "theme_gate_worker.py"
     code = """
 from PySide6.QtWidgets import QLabel
-from karcytics_sdk.plugin.theme_fallback import Colors
+from karcytics_sdk.plugin.plugin_theme import Colors
 from karcytics_sdk.plugin.ui_daemon_runtime import run, send_event
 
 class Panel(QLabel):
@@ -483,7 +483,7 @@ def test_runtime_unknown_method_returns_error(minimal_worker_script):
 
 def test_theme_changed_colors_reach_the_panel(theme_aware_worker_script):
     """Regression test: a `theme_changed` request's `colors` payload must
-    update `theme_fallback.DynamicColors` before the panel's own
+    update `plugin_theme.DynamicColors` before the panel's own
     `_apply_theme_styles()` runs, not be silently dropped.
     """
     plugin_id = "test_runtime_theme_colors"
@@ -534,7 +534,7 @@ def test_ready_is_sent_before_a_slow_begin_async_init_completes(slow_phase_2_wor
 
 def test_hub_theme_is_applied_before_any_widget_is_built(theme_gate_worker_script):
     """The success half of the theme gate: the Hub's real colors must be on
-    `theme_fallback.Colors` *before* `panel_factory()` runs, not merely by
+    `plugin_theme.Colors` *before* `panel_factory()` runs, not merely by
     the time "ready" is sent.
     """
     plugin_id = "test_runtime_theme_gate_success"
@@ -562,7 +562,7 @@ def test_hub_theme_is_applied_before_any_widget_is_built(theme_gate_worker_scrip
 def test_worker_never_sends_ready_when_the_hub_theme_cannot_be_confirmed(minimal_worker_script):
     """Regression test for "no fallback theme": a worker that can't reach
     CoreServices must refuse to build any window — not silently fall back to
-    `theme_fallback`'s hardcoded DARK/LIGHT palette (see
+    `plugin_theme`'s hardcoded DARK/LIGHT palette (see
     `_confirm_hub_theme_or_exit`). Simulated by clearing the `core_services`
     fixture's config for this one daemon, exactly like a worker spawned
     without KARCYTICS_CORE_SERVICES_PORT/KARCYTICS_CORE_SERVICES_TOKEN set.

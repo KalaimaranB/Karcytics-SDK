@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QSpacerItem, QWidget
 
 from .components import BioCancelButton, BioRunButton
-from .theme_fallback import theme_manager
+from .plugin_theme import theme_manager
 
 _TOOLBAR_CONTAINER_QSS = "background: {BG_DARK}; border-bottom: 1px solid {BORDER};"
 

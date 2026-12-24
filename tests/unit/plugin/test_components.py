@@ -127,7 +127,7 @@ def test_handles_empty_items(combo):
 
 def test_a_section_label_is_a_bold_secondary_heading(qtbot):
     from karcytics_sdk.plugin import BioSectionLabel
-    from karcytics_sdk.plugin.theme_fallback import Colors
+    from karcytics_sdk.plugin.plugin_theme import Colors
 
     label = BioSectionLabel("Samples")
     qtbot.addWidget(label)

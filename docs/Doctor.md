@@ -149,7 +149,7 @@ Names are resolved through each file's imports, so aliased and module-qualified 
 | `KS220` | warning | Raw Qt dialog | Use the helper from karcytics_sdk.plugin.dialogs instead. |
 | `KS230` | warning | Hand-rolled Qt threading | Subclass karcytics_sdk.plugin.OneShotWorkerThread, or submit an AnalysisBase/FunctionalTask to karcytics_sdk.plugin.task_scheduler. |
 | `KS231` | warning | Hand-rolled Python threading | Wrap the work in karcytics_sdk.plugin.managed_task.FunctionalTask and submit it to karcytics_sdk.plugin.task_scheduler. |
-| `KS240` | warning | Hard-coded colour | Use a Colors token from karcytics_sdk.plugin.theme_fallback so the widget follows the active theme. |
+| `KS240` | warning | Hard-coded colour | Use a Colors token from karcytics_sdk.plugin.plugin_theme so the widget follows the active theme. |
 | `KS241` | info | Direct setStyleSheet call | Prefer a Bio* component, apply_component_style(), or theme_manager.apply_style() so the style is re-applied when the theme changes. |
 | `KS242` | warning | Themed stylesheet built by hand | Use theme_manager.apply_style(widget, "QLabel {{ color: {FG_PRIMARY}; }}") (tokens in braces) so the style follows theme changes, or a Bio* component that already does. |
 | `KS243` | warning | Combo box rebuilt by hand | Use repopulate_combo(combo, items, restore_data=...) from karcytics_sdk.plugin: it keeps the selection, blocks signals, and does nothing when nothing changed. |

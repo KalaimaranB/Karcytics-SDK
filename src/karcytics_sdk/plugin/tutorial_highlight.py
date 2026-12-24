@@ -13,7 +13,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtWidgets import QFrame, QWidget
 
-from .theme_fallback import theme_manager
+from .plugin_theme import theme_manager
 
 # The driver refreshes every tick (100 ms); once it stops (step changed,
 # window closed, Academy hidden) the frames disappear on their own.

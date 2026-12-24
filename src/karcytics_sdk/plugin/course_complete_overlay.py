@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from .effects import apply_glow_effect
-from .theme_fallback import Colors
+from .plugin_theme import Colors
 
 
 class HexagonBadge(QWidget):

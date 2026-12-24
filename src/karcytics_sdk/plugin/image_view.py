@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from .components import PrimaryButton
-from .theme_fallback import Colors, theme_manager
+from .plugin_theme import Colors, theme_manager
 
 _RGB_CHANNELS = 3
 _GREY_NDIM = 2  # height x width, no channel axis

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from karcytics_sdk.plugin.cyto_character import CytoWidget
 from karcytics_sdk.plugin.cyto_costumes import CostumeFactory
-from karcytics_sdk.plugin.theme_fallback import theme_manager
+from karcytics_sdk.plugin.plugin_theme import theme_manager
 
 
 def test_a_named_theme_change_reaches_cytos_costume():

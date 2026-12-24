@@ -159,9 +159,6 @@
       "KS342": 2,
       "KS360": 1
     },
-    "src/karcytics_sdk/plugin/theme_fallback.py": {
-      "KS360": 6
-    },
     "src/karcytics_sdk/plugin/toast.py": {
       "KS302:ToastManager.show": 109,
       "KS342": 1,
@@ -209,9 +206,6 @@
       "KS371": 2
     },
     "tests/test_testing_contract.py": {
-      "KS370": 1
-    },
-    "tests/test_theme_fallback.py": {
       "KS370": 1
     },
     "tests/unit/plugin/rendering/test_graphics_scene.py": {

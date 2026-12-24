@@ -24,8 +24,8 @@ from .components import (
     _connect_theme_signal,
 )
 from .params import Param
+from .plugin_theme import resolve_theme
 from .preferences import PreferenceManagerProtocol
-from .theme_fallback import resolve_theme
 
 _ADVANCED_CLOSED = "Advanced settings ▸"
 _ADVANCED_OPEN = "Advanced settings ▾"
