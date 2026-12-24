@@ -36,7 +36,12 @@ def test_bioribbon_run_lifecycle(qapp):
 
 def test_bioribbon_add_widgets(qapp):
     ribbon = BioRibbon()
+    layout = ribbon.layout()
+    before = layout.count()
     ribbon.add_separator()
     w = QWidget()
     ribbon.add_widget(w)
     ribbon.add_stretch()
+    assert layout.count() == before + 3
+    assert w.parent() is ribbon
+    assert layout.itemAt(layout.count() - 1).spacerItem() is not None

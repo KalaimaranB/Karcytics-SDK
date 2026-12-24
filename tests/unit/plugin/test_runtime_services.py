@@ -89,8 +89,35 @@ class TestLocalTaskScheduler:
         assert "boom" in blocker.args[1]
         assert task_id not in scheduler._active_workers
 
-    def test_cancel_all_does_not_raise(self):
-        LocalTaskScheduler().cancel_all()
+    def test_cancel_all_drops_queued_tasks_but_lets_the_running_one_finish(self, qapp):
+        import threading
+
+        from PySide6.QtCore import QRunnable, QThreadPool
+
+        ran: list[str] = []
+        release, started = threading.Event(), threading.Event()
+
+        class _Task(QRunnable):
+            def __init__(self, name, block=False):
+                super().__init__()
+                self.name, self.block = name, block
+
+            def run(self):
+                if self.block:
+                    started.set()
+                    release.wait(5)
+                ran.append(self.name)
+
+        scheduler = LocalTaskScheduler()
+        scheduler._pool = pool = QThreadPool()
+        pool.setMaxThreadCount(1)
+        pool.start(_Task("running", block=True))
+        assert started.wait(5)
+        pool.start(_Task("queued"))
+        scheduler.cancel_all()
+        release.set()
+        assert pool.waitForDone(5000)
+        assert ran == ["running"]
 
     def test_runnable_survives_its_owner_being_deleted(self, qapp):
         """A scheduler destroyed while a task is still in flight (a test that
@@ -282,7 +309,9 @@ class TestRemoteEventBus:
         assert other_calls == []
 
     def test_dispatch_event_for_an_unsubscribed_topic_is_a_safe_noop(self):
-        RemoteEventBus().dispatch_event("NEVER_SUBSCRIBED", {"x": 1})
+        bus = RemoteEventBus()
+        bus.dispatch_event("NEVER_SUBSCRIBED", {"x": 1})
+        assert "NEVER_SUBSCRIBED" not in bus._subscribers  # no empty entry left behind
 
     def test_dispatch_event_survives_a_raising_subscriber(self):
         """One bad callback must not stop the rest, or crash the worker's

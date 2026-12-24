@@ -6,6 +6,7 @@ name/icon (see `run()`'s use of `patch_macos_bundle_name` and
 """
 
 import logging
+import sys
 
 from karcytics_sdk.plugin.ui_daemon_runtime import (
     _resolve_app_icon_path,
@@ -61,7 +62,12 @@ def test_patch_macos_bundle_name_never_raises():
     CI runner, where this is already a no-op) must never take the plugin
     process down over a cosmetic menu-bar title.
     """
-    patch_macos_bundle_name("Flow Cytometry", logger)
+    assert patch_macos_bundle_name("Flow Cytometry", logger) is None
+
+
+def test_patch_macos_bundle_name_survives_pyobjc_missing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "Foundation", None)  # import Foundation now fails
+    assert patch_macos_bundle_name("Flow Cytometry", logger) is None
 
 
 def test_set_windows_app_user_model_id_never_raises():

@@ -51,9 +51,14 @@ min_core_version = "1.0.0"
 
     manifest = PluginManifest.from_toml(manifest_toml)
 
-    # Run the tests
+    # Run the tests: a valid plugin passes both...
     tester.test_manifest_is_valid(manifest)
     tester.test_headless_initialization(manifest)
+
+    # ...and a manifest without a name fails the first, so the contract really checks.
+    manifest.name = ""
+    with pytest.raises(AssertionError, match="name"):
+        tester.test_manifest_is_valid(manifest)
 
 
 def test_contract_manifest_fixture_reads_pyproject_toml(tmp_path):

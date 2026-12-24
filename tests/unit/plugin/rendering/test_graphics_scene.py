@@ -51,6 +51,7 @@ class TestMarkDirty:
         scene.addItem(item)
 
         scene.mark_dirty(item)  # must not raise, strict mode disabled
+        assert scene._last_bounds == {}  # bounds are only tracked in strict mode
 
     def test_strict_mode_off_by_default_does_not_warn_on_a_geometry_change(self, qapp, monkeypatch, caplog):
         monkeypatch.delenv(STRICT_DIRTY_TRACKING_ENV, raising=False)

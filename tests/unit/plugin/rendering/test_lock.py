@@ -141,6 +141,9 @@ class TestTryRunCrashReporting:
             raise ValueError("boom")
 
         lock.try_run(_boom, lambda: None)  # must not raise, no crash_reporter given
+        assert "Exception during locked raster action" in caplog.text
+        assert lock.acquire(blocking=False) is True  # and the lock was released
+        lock.release()
 
     def test_reports_to_crash_reporter_when_action_raises(self):
         lock = RasterLock("test")

@@ -199,30 +199,17 @@
     "tests/test_namespaces.py": {
       "KS371": 2
     },
-    "tests/test_plugin_ribbon.py": {
-      "KS370": 1
-    },
     "tests/test_plugin_ui.py": {
       "KS371": 2
-    },
-    "tests/test_testing_contract.py": {
-      "KS370": 1
-    },
-    "tests/unit/plugin/rendering/test_graphics_scene.py": {
-      "KS370": 1
     },
     "tests/unit/plugin/rendering/test_lock.py": {
       "KS371": 1
     },
-    "tests/unit/plugin/rendering/test_mpl_canvas.py": {
-      "KS370": 2
-    },
     "tests/unit/plugin/test_runtime_services.py": {
-      "KS370": 1,
       "KS371": 4
     },
     "tests/unit/plugin/test_ui_daemon_runtime_icon.py": {
-      "KS370": 2
+      "KS370": 1
     }
   }
 }

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from unittest.mock import MagicMock
 
 import pytest
+import shiboken6
 from matplotlib.figure import Figure
 
 from karcytics_sdk.plugin.rendering.lock import MPL_RASTER_LOCK, RasterLock
@@ -113,7 +114,6 @@ class TestDataLayer:
         assert canvas.bitmap_cache is not None
 
     def test_a_result_arriving_after_the_canvas_is_deleted_is_dropped(self, qapp, qtbot):
-        import shiboken6
 
         scheduler, workers = _fake_scheduler()
         c = LayeredMatplotlibCanvas(Figure(), raster_lock=RasterLock("test-canvas-deleted"))
@@ -237,7 +237,10 @@ class TestCrashReporting:
 class TestOverlayLayer:
     def test_draw_overlay_artists_blit_is_a_noop_without_a_cached_bitmap(self, canvas):
         # No data layer has ever been applied, so there's nothing to restore/blit onto.
+        restored = []
+        canvas.restore_region = restored.append
         canvas.draw_overlay_artists_blit([])  # must not raise
+        assert restored == []
 
     def test_request_overlay_redraw_does_not_touch_the_task_scheduler(self, canvas):
         scheduler = MagicMock()
@@ -299,8 +302,6 @@ class TestLockedFigureCanvas:
         c.deleteLater()
         qtbot.wait(10)  # let the queued deleteLater() actually run
 
-        import shiboken6
-
         assert not shiboken6.isValid(c)
         c._retry_draw()  # must not raise, and must not touch the destroyed C++ widget
 
@@ -309,8 +310,6 @@ class TestLockedFigureCanvas:
         c = LockedFigureCanvas(fig, raster_lock=RasterLock("test-locked-canvas-deleted-2"))
         c.deleteLater()
         qtbot.wait(10)
-
-        import shiboken6
 
         assert not shiboken6.isValid(c)
         c._retry_update()  # must not raise
@@ -327,6 +326,7 @@ class TestLockedPaintOnBothCanvases:
         return c
 
     def test_a_queued_paint_retry_after_deletion_does_nothing(self, deleted):
+        assert not shiboken6.isValid(deleted)  # really deleted, or this checks nothing
         deleted._retry_update()  # must not touch the destroyed widget
         deleted._retry_draw()
 
