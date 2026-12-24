@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox, QS
 
 from karcytics_sdk.security.launch import LaunchFrameError, read_launch_token, refuse_launch
 
+from .agent import ActionsSource, AgentEndpoint
 from .logging import get_logger
 
 
@@ -802,6 +803,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     on_panel_ready: Callable[[QMainWindow, QWidget], None] | None = None,
     plugin_id: str = "unknown",
     icon_path: str | Path | None = None,
+    agent_actions: ActionsSource = None,
 ) -> None:
     """Host `panel_factory()`'s widget as a standalone top-level window in
     this process, speaking `PluginUIDaemon`'s protocol over stdio until the
@@ -853,6 +855,11 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     plugin's own icon (e.g. `Path(__file__).parent / "icon.png"`, if the
     plugin ships one); when omitted, or the given path doesn't exist, this
     falls back to the Hub's own default icon (see `_resolve_app_icon_path`).
+
+    `agent_actions` is what an AI assistant may do in this module, through
+    the Hub: an `AgentActions`, or a function `(panel) -> AgentActions`
+    called once the panel exists (see `agent.py`). Every module answers the
+    `agent_actions` / `agent_run` requests; one without actions reports none.
     """
     # A launch token, when the host sent one, is the first frame on stdin.
     # Consume it here even if the plugin's own shim already did (the read
@@ -980,6 +987,8 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     dispatcher = RequestDispatcher()
     dispatcher.register("exit", _handle_close_request)
     dispatcher.register("close_requested", _handle_close_request)
+    agent_endpoint = AgentEndpoint(agent_actions)
+    agent_endpoint.register(dispatcher)
 
     def _handle_theme_changed(kwargs: dict[str, Any]) -> dict[str, Any]:
         colors = kwargs.get("colors")
@@ -1208,6 +1217,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # table, `panel_data_ready`.
         panel.data_ready.connect(lambda: send_event("panel_data_ready", {}))
 
+    agent_endpoint.attach(panel)
     _wire_academy_menu(window, panel, logger)
     _wire_undo_menu(window, panel, logger)
     window._close_guard = panel  # type: ignore[attr-defined]

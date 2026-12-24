@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from .academy_driver import AcademyStepDriver, build_academy_overlay, open_academy, show_academy_overlay
     from .academy_lock_card import AcademyLockCard, LockCardContent
     from .academy_window import AcademyCatalogWindow
+    from .agent import AgentActionError, AgentActions, AgentImage, AgentResult
     from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
     from .base import PluginBase
     from .citation_widgets import CitationLabel, CitationsPanel
@@ -143,6 +144,7 @@ if TYPE_CHECKING:
 # headless Linux runner without system GL libraries (libEGL).
 _EXPORTS: dict[str, tuple[str, ...]] = {
     ".academy": ("AcademyManager",),
+    ".agent": ("AgentActionError", "AgentActions", "AgentImage", "AgentResult"),
     ".academy_driver": (
         "AcademyStepDriver",
         "build_academy_overlay",
@@ -300,6 +302,10 @@ __all__ = [
     "ClosableMainWindow",
     "RequestDispatcher",
     "run_ui_daemon",
+    "AgentActions",
+    "AgentActionError",
+    "AgentImage",
+    "AgentResult",
     "patch_macos_bundle_name",
     "set_windows_app_user_model_id",
     "PluginContext",
