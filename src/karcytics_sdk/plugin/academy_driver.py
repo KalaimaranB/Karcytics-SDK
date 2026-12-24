@@ -723,8 +723,8 @@ def build_academy_overlay(window: QWidget, panel: QWidget) -> TutorialOverlay:
     on_pause = getattr(panel, "on_academy_pause_requested", None)
     if callable(on_pause):
         overlay.pause_requested.connect(on_pause)
-    window._academy_overlay = overlay  # type: ignore[attr-defined]
-    window._academy_driver = AcademyStepDriver(  # type: ignore[attr-defined]
+    window._academy_overlay = overlay  # type: ignore[attr-defined]  # kept on the window so it lives as long as the window
+    window._academy_driver = AcademyStepDriver(  # type: ignore[attr-defined]  # kept on the window so it lives as long as the window
         tutorial_manager,
         overlay,
         panel,

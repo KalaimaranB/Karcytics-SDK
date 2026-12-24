@@ -22,7 +22,29 @@ same amount rather than drifting out of sync permanently once the drag
 moves back into an unclamped region.
 """
 
-from PySide6.QtCore import QPoint, Qt
+from typing import Protocol
+
+from PySide6.QtCore import QPoint, Qt, SignalInstance
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import QWidget
+
+
+class _DragHost(Protocol):
+    """What the mixin needs from the widget it is mixed into."""
+
+    _drag_active: bool
+    _drag_anchor: QPoint
+    _drag_start_pos: QPoint
+    drag_started: SignalInstance
+    drag_finished: SignalInstance
+    dragged_by: SignalInstance
+
+    def pos(self) -> QPoint: ...
+    def move(self, pos: QPoint, /) -> None: ...
+    def width(self) -> int: ...
+    def height(self) -> int: ...
+    def parentWidget(self) -> QWidget | None: ...
+    def setCursor(self, cursor: QCursor | Qt.CursorShape, /) -> None: ...
 
 
 class DraggableMixin:
@@ -36,23 +58,23 @@ class DraggableMixin:
     falling back to `super()` when they return `False`.
     """
 
-    def _init_draggable(self) -> None:
+    def _init_draggable(self: _DragHost) -> None:
         self._drag_active = False
         self._drag_anchor = QPoint()
         self._drag_start_pos = QPoint()
-        self.setCursor(Qt.CursorShape.OpenHandCursor)  # type: ignore[attr-defined]
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
 
-    def _handle_drag_press(self, event) -> bool:
+    def _handle_drag_press(self: _DragHost, event) -> bool:
         if event.button() != Qt.MouseButton.LeftButton:
             return False
         self._drag_active = True
         self._drag_anchor = event.position().toPoint()
-        self._drag_start_pos = self.pos()  # type: ignore[attr-defined]
-        self.setCursor(Qt.CursorShape.ClosedHandCursor)  # type: ignore[attr-defined]
-        self.drag_started.emit()  # type: ignore[attr-defined]
+        self._drag_start_pos = self.pos()
+        self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        self.drag_started.emit()
         return True
 
-    def _handle_drag_move(self, event) -> bool:
+    def _handle_drag_move(self: _DragHost, event) -> bool:
         if not self._drag_active:
             return False
         # `event.position()` is in THIS widget's local coordinates, which
@@ -66,25 +88,25 @@ class DraggableMixin:
         # telescopes correctly frame over frame into "press position plus
         # total mouse movement", clamped fresh each time.
         delta = event.position().toPoint() - self._drag_anchor
-        old_pos = self.pos()  # type: ignore[attr-defined]
+        old_pos = self.pos()
         new_pos = old_pos + delta
-        parent = self.parentWidget()  # type: ignore[attr-defined]
+        parent = self.parentWidget()
         if parent is not None:
-            new_pos.setX(min(max(0, new_pos.x()), max(0, parent.width() - self.width())))  # type: ignore[attr-defined]
-            new_pos.setY(min(max(0, new_pos.y()), max(0, parent.height() - self.height())))  # type: ignore[attr-defined]
-        self.move(new_pos)  # type: ignore[attr-defined]
+            new_pos.setX(min(max(0, new_pos.x()), max(0, parent.width() - self.width())))
+            new_pos.setY(min(max(0, new_pos.y()), max(0, parent.height() - self.height())))
+        self.move(new_pos)
         # Report the total offset from drag-start actually applied
         # (post-clamp) — not just this frame's incremental movement — so the
         # linked widget (Cyto <-> bubble) can be positioned the same
         # anchor-relative way against its OWN drag-start position and never
         # permanently drift out of sync with this one.
-        self.dragged_by.emit(new_pos - self._drag_start_pos)  # type: ignore[attr-defined]
+        self.dragged_by.emit(new_pos - self._drag_start_pos)
         return True
 
-    def _handle_drag_release(self, event) -> bool:
+    def _handle_drag_release(self: _DragHost, event) -> bool:
         if not self._drag_active:
             return False
         self._drag_active = False
-        self.setCursor(Qt.CursorShape.OpenHandCursor)  # type: ignore[attr-defined]
-        self.drag_finished.emit()  # type: ignore[attr-defined]
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.drag_finished.emit()
         return True

@@ -39,6 +39,7 @@ CANONICAL_AXES = "TCZYX"
 _RESOLUTION_UNIT_CENTIMETER = 3
 _MICRONS_PER_CM = 10_000.0
 _RGB_SAMPLES = (3, 4)
+_SAMPLES_NDIM = 3  # height x width x samples (RGB or RGBA)
 
 # OME-XML length units → micrometres.
 _OME_UNITS_TO_UM = {
@@ -302,7 +303,7 @@ def _read_plain(path: Path) -> ImageData:
             array = np.asarray(img)
     except UnidentifiedImageError as exc:
         raise UnsupportedImageError(f"Not a readable image: {path.name}") from exc
-    if array.ndim == 3 and array.shape[-1] in _RGB_SAMPLES:  # noqa: PLR2004
+    if array.ndim == _SAMPLES_NDIM and array.shape[-1] in _RGB_SAMPLES:
         data = to_canonical(array, "YXS")
         image = ImageData(data=data, path=path, channel_names=["Red", "Green", "Blue", "Alpha"][: array.shape[-1]])
     else:

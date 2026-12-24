@@ -38,6 +38,7 @@ TOKEN_VERSION = 1
 #: Default lifetime of a minted token. A launch token only has to live long
 #: enough to start the plugin, so it is deliberately short.
 DEFAULT_TTL_SECONDS = 300
+_TOKEN_PARTS = 2  # "<payload>.<signature>"
 
 
 class EntitlementError(Exception):
@@ -162,7 +163,7 @@ def verify_entitlement_token(  # noqa: PLR0913  (keyword-only claims, clearer na
     key = _coerce_public_key(public_key)
 
     parts = token.split(".")
-    if len(parts) != 2 or not parts[0] or not parts[1]:  # noqa: PLR2004
+    if len(parts) != _TOKEN_PARTS or not parts[0] or not parts[1]:
         raise MalformedToken("Token must be '<payload>.<signature>'.")
     payload_bytes = _b64url_decode(parts[0])
     signature = _b64url_decode(parts[1])

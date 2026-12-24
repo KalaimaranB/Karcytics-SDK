@@ -224,6 +224,7 @@ class ConsentStep(BaseStep):
 
 QUESTION_CHECK = "check"
 QUESTION_PREDICT = "predict"
+_MIN_CHOICES = 2
 
 
 @dataclass
@@ -270,8 +271,8 @@ class QuestionStep(BaseStep):
         """Rejects questions that can't be answered (or can't teach)."""
         if self.kind not in (QUESTION_CHECK, QUESTION_PREDICT):
             raise ValueError(f"{self.id}: kind must be 'check' or 'predict', got {self.kind!r}")
-        if len(self.choices) < 2:  # noqa: PLR2004
-            raise ValueError(f"{self.id}: a question needs at least 2 choices")
+        if len(self.choices) < _MIN_CHOICES:
+            raise ValueError(f"{self.id}: a question needs at least {_MIN_CHOICES} choices")
         if self.kind == QUESTION_PREDICT:
             if not self.question_id:
                 raise ValueError(f"{self.id}: a prediction needs a question_id to reveal it later")

@@ -24,6 +24,7 @@ HOST_LOADER_ENV = "KARCYTICS_HOST_LOADER"
 
 _DIALOG_POLL_MS = 200
 _TITLE_BAR_SLACK = 12  # px two apps' title bars can differ by
+_GEOMETRY_VALUES = 4  # x, y, width, height
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,6 @@ def requested_geometry() -> tuple[bool, list[int] | None]:
         geometry: Any = json.loads(raw)
     except ValueError:
         return True, None
-    if isinstance(geometry, list) and len(geometry) == 4 and all(isinstance(v, int) for v in geometry):  # noqa: PLR2004
+    if isinstance(geometry, list) and len(geometry) == _GEOMETRY_VALUES and all(isinstance(v, int) for v in geometry):
         return True, geometry
     return True, None

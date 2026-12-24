@@ -14,9 +14,7 @@ import logging
 import os
 import re
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -24,49 +22,9 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from karcytics_sdk.plugin.manifest_parser import ManifestParser
 from karcytics_sdk.plugin.security_parser import SecurityParser, SecurityValidationError
 
+from .trust_path import ED25519_KEY_BYTES, TrustChain, TrustLink
 
-@dataclass
-class TrustLink:
-    """A single link in the trust chain (Issuer -> Subject)."""
-
-    subject_name: str
-    subject_pub: str  # Hex encoded Ed25519 public key
-    issuer_name: str
-    signature: str  # Hex encoded signature
-
-    def to_dict(self) -> dict:
-        return {
-            "subject_name": self.subject_name,
-            "subject_pub": self.subject_pub,
-            "issuer_name": self.issuer_name,
-            "signature": self.signature,
-        }
-
-
-@dataclass
-class TrustChain:
-    """The full chain of trust for a plugin."""
-
-    links: list[TrustLink]
-
-    def to_json(self) -> str:
-        return json.dumps([link.to_dict() for link in self.links], indent=4)
-
-    @classmethod
-    def from_json(cls, json_str: str) -> "TrustChain":
-        data = json.loads(json_str)
-        links = [TrustLink(**item) for item in data]
-        return cls(links=links)
-
-    @classmethod
-    def from_file(cls, path: Path) -> Optional["TrustChain"]:
-        if not path.exists():
-            return None
-        try:
-            with open(path) as f:
-                return cls.from_json(f.read())
-        except Exception:
-            return None
+__all__ = ["PluginSigner", "SecurityValidationError", "TrustChain", "TrustLink", "sign_plugin"]
 
 
 # Configure basic logging for CLI
@@ -235,7 +193,7 @@ class PluginSigner:
                 raise TypeError("Key is not a valid Ed25519PrivateKey")
             return key
 
-    def sign_plugin(  # noqa: C901, PLR0915
+    def sign_plugin(  # noqa: C901, PLR0915 - every signing step in order, so a release is auditable top to bottom
         self, plugin_path: Path, released_at: str | None = None, *, walk: bool = False
     ):
         """Generates security.json with manifest binding hash and creates signature.bin.
@@ -341,7 +299,7 @@ class PluginSigner:
         logger.info(f"Successfully signed {plugin_id}")
         logger.info("Generated: signature.bin, trust_chain.json")
 
-    def project_sign_plugin(  # noqa: PLR0915
+    def project_sign_plugin(  # noqa: PLR0915 - verify, then co-sign, in one auditable sequence
         self, plugin_path: Path, project_private_key_pem: bytes, delegation_path: Path | None = None
     ):
         """Verifies developer signatures and file integrity, then co-signs security.json as the Project CI runner."""
@@ -447,7 +405,7 @@ class PluginSigner:
 
         with open(subject_pub_file, "rb") as f:
             sub_pub_bytes = f.read()
-            if len(sub_pub_bytes) != 32:  # noqa: PLR2004
+            if len(sub_pub_bytes) != ED25519_KEY_BYTES:
                 try:
                     pub = serialization.load_pem_public_key(sub_pub_bytes)
                     sub_pub_bytes = pub.public_bytes(

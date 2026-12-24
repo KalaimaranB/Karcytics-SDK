@@ -91,7 +91,7 @@ class LocalTaskScheduler(QObject):
         if worker.thread() is not self.thread():
             worker.moveToThread(self.thread())
         worker.setParent(self)
-        worker.task_id = task_id  # type: ignore[attr-defined]
+        worker.task_id = task_id
 
         worker.finished.connect(partial(self._on_task_finished, task_id))
         worker.error.connect(partial(self._on_task_error, task_id))
@@ -170,7 +170,7 @@ class _TaskSchedulerProxy:
         return getattr(self._get_instance(), name)
 
 
-task_scheduler: LocalTaskScheduler = _TaskSchedulerProxy()  # type: ignore[assignment]
+task_scheduler: LocalTaskScheduler = _TaskSchedulerProxy()  # type: ignore[assignment]  # the proxy forwards every LocalTaskScheduler call
 
 
 class _EventTopicAccessor:

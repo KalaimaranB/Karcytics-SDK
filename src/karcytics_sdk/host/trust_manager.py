@@ -20,7 +20,7 @@ from karcytics_sdk.plugin.manifest_parser import ManifestParser
 from karcytics_sdk.plugin.security_parser import SecurityParser
 
 from .trust_overrides import LocalTrustRegistry
-from .trust_path import TrustChain
+from .trust_path import ED25519_KEY_BYTES, TrustChain
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,7 @@ class TrustManager:
         """Manually accepts a developer as a personal trust anchor."""
         try:
             pub_bytes = bytes.fromhex(public_key_hex)
-            if len(pub_bytes) != 32:  # noqa: PLR2004
+            if len(pub_bytes) != ED25519_KEY_BYTES:
                 return False
 
             roots_dir = Path.home() / ".karcytics" / "trusted_roots"
@@ -233,7 +233,7 @@ class TrustManager:
                 calculated_hashes=integrity_result.calculated_hashes if "integrity_result" in locals() else None,
             )
 
-    def _verify_signatures(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0911, PLR0912, PLR0915
+    def _verify_signatures(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0911, PLR0912, PLR0915 - each trust check returns its own failure, read top to bottom
         """Verifies multi-level trust chains, double-signing, and Signing RBAC."""
         chain_file = plugin_path / "trust_chain.json"
         sig_file = plugin_path / "signature.bin"
@@ -379,7 +379,7 @@ class TrustManager:
         except Exception as e:
             return VerificationResult(success=False, error_message=f"Chain Verification Error: {str(e)}")
 
-    def _check_integrity(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0912
+    def _check_integrity(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0912 - hash check and backdoor audit share one file walk
         """Verifies every file against the signed security hashes and performs covert backdoor audits."""
         try:
             security_file = plugin_path / "security.json"

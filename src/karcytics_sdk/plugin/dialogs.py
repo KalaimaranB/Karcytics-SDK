@@ -312,7 +312,7 @@ def get_text(parent: QWidget | None = None, title: str = "", label: str = "", de
     return text if ok else None
 
 
-def get_number(  # noqa: PLR0913, PLR0917
+def get_number(  # noqa: PLR0913, PLR0917 - mirrors QInputDialog.getInt's arguments
     parent: QWidget | None = None,
     title: str = "",
     label: str = "",
@@ -337,7 +337,7 @@ def get_number(  # noqa: PLR0913, PLR0917
     return num if ok else None
 
 
-def get_double(  # noqa: PLR0913, PLR0917
+def get_double(  # noqa: PLR0913, PLR0917 - mirrors QInputDialog.getDouble's arguments
     parent: QWidget | None = None,
     title: str = "",
     label: str = "",

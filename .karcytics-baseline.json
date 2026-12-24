@@ -11,15 +11,13 @@
       "KS360": 1
     },
     "src/karcytics_sdk/academy/export.py": {
-      "KS310": 3,
       "KS320": 1
     },
     "src/karcytics_sdk/cli/commands/diagnostics.py": {
       "KS360": 15
     },
     "src/karcytics_sdk/cli/commands/migrate.py": {
-      "KS302:migrate_plugin": 101,
-      "KS310": 1
+      "KS302:migrate_plugin": 101
     },
     "src/karcytics_sdk/cli/commands/scaffold.py": {
       "KS302:bootstrap_plugin": 372,
@@ -33,11 +31,9 @@
       "KS300": 693,
       "KS302:auto_detect_inversion": 89,
       "KS302:calculate_band_crop_region": 149,
-      "KS310": 22,
       "KS360": 3
     },
     "src/karcytics_sdk/contrib/imaging.py": {
-      "KS310": 1,
       "KS360": 4
     },
     "src/karcytics_sdk/evaluator/design_rules.py": {
@@ -50,9 +46,6 @@
     "src/karcytics_sdk/evaluator/repo.py": {
       "KS342": 2
     },
-    "src/karcytics_sdk/evaluator/source.py": {
-      "KS310": 1
-    },
     "src/karcytics_sdk/evaluator/test_rules.py": {
       "KS320": 1
     },
@@ -62,7 +55,6 @@
     "src/karcytics_sdk/host/ai.py": {
       "KS302:AIAssistant._gather_context": 86,
       "KS302:AIAssistant.ask_question": 113,
-      "KS310": 9,
       "KS360": 4
     },
     "src/karcytics_sdk/host/core_services.py": {
@@ -73,16 +65,13 @@
       "KS302:ModuleStatusWidget._build_ui": 86
     },
     "src/karcytics_sdk/host/sign_plugin.py": {
-      "KS300": 635,
       "KS302:PluginSigner.sign_plugin": 105,
-      "KS310": 3,
       "KS320": 1,
       "KS360": 2
     },
     "src/karcytics_sdk/host/trust_manager.py": {
       "KS302:TrustManager._check_integrity": 107,
       "KS302:TrustManager._verify_signatures": 145,
-      "KS310": 3,
       "KS320": 1,
       "KS342": 1,
       "KS360": 1
@@ -96,7 +85,6 @@
     },
     "src/karcytics_sdk/plugin/academy_driver.py": {
       "KS300": 793,
-      "KS310": 2,
       "KS342": 11,
       "KS360": 5
     },
@@ -117,11 +105,7 @@
     "src/karcytics_sdk/plugin/components.py": {
       "KS300": 1107,
       "KS302:apply_global_sdk_styles": 91,
-      "KS310": 2,
       "KS360": 11
-    },
-    "src/karcytics_sdk/plugin/course_complete_overlay.py": {
-      "KS310": 1
     },
     "src/karcytics_sdk/plugin/cyto_character.py": {
       "KS302:CytoWidget.animate": 123,
@@ -133,49 +117,28 @@
       "KS302:FamilyGuyCostume.attach": 90,
       "KS302:MandalorianCostume.attach": 117,
       "KS302:SubcavernCostume.attach": 106,
-      "KS302:TriStateCostume.attach": 91,
-      "KS310": 9
+      "KS302:TriStateCostume.attach": 91
     },
     "src/karcytics_sdk/plugin/daemon.py": {
       "KS300": 1200,
-      "KS310": 2,
       "KS321": 2,
       "KS343": 1,
       "KS360": 2
     },
     "src/karcytics_sdk/plugin/dialogs.py": {
-      "KS310": 2,
       "KS360": 1
-    },
-    "src/karcytics_sdk/plugin/draggable.py": {
-      "KS310": 12
     },
     "src/karcytics_sdk/plugin/events.py": {
       "KS360": 1
     },
-    "src/karcytics_sdk/plugin/galactic_loader.py": {
-      "KS310": 2
-    },
     "src/karcytics_sdk/plugin/hidden_start.py": {
-      "KS310": 1,
       "KS360": 2
     },
     "src/karcytics_sdk/plugin/image_view.py": {
-      "KS301:ImageView": 37,
-      "KS310": 2
+      "KS301:ImageView": 37
     },
     "src/karcytics_sdk/plugin/io.py": {
       "KS343": 1
-    },
-    "src/karcytics_sdk/plugin/logging.py": {
-      "KS310": 3,
-      "KS342": 4
-    },
-    "src/karcytics_sdk/plugin/manifest.py": {
-      "KS310": 1
-    },
-    "src/karcytics_sdk/plugin/menu_builder.py": {
-      "KS310": 1
     },
     "src/karcytics_sdk/plugin/rendering/__init__.py": {
       "KS360": 1
@@ -183,14 +146,10 @@
     "src/karcytics_sdk/plugin/rendering/axes.py": {
       "KS360": 1
     },
-    "src/karcytics_sdk/plugin/rendering/graphics_scene.py": {
-      "KS310": 1
-    },
     "src/karcytics_sdk/plugin/rendering/mpl_canvas.py": {
       "KS360": 2
     },
     "src/karcytics_sdk/plugin/runtime_services.py": {
-      "KS310": 2,
       "KS360": 2
     },
     "src/karcytics_sdk/plugin/signals.py": {
@@ -208,16 +167,12 @@
       "KS342": 1,
       "KS360": 1
     },
-    "src/karcytics_sdk/plugin/tutorial_models.py": {
-      "KS310": 1
-    },
     "src/karcytics_sdk/plugin/tutorial_overlay.py": {
       "KS300": 1621,
       "KS301:TutorialOverlay": 54,
       "KS302:TutorialOverlay._build_bubble": 223,
       "KS302:TutorialOverlay._reposition_cyto_and_bubble": 128,
       "KS302:TutorialOverlay.render_step": 147,
-      "KS310": 4,
       "KS342": 1,
       "KS343": 15,
       "KS360": 4
@@ -225,7 +180,6 @@
     "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
       "KS300": 1308,
       "KS302:run": 513,
-      "KS310": 12,
       "KS342": 15,
       "KS343": 1,
       "KS360": 28
@@ -238,9 +192,6 @@
     },
     "src/karcytics_sdk/sdk_cli.py": {
       "KS360": 12
-    },
-    "src/karcytics_sdk/security/entitlement.py": {
-      "KS310": 1
     },
     "src/karcytics_sdk/testing/contract.py": {
       "KS360": 1

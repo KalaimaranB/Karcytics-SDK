@@ -304,7 +304,7 @@ def _extras(ctx: Ctx, mod: Module, kw: dict[str, ast.expr]) -> dict[str, Any]:
     return out
 
 
-def _step(ctx: Ctx, mod: Module, call: ast.Call, kind: str, *, floor: int, var: str | None) -> dict[str, Any]:  # noqa: PLR0913
+def _step(ctx: Ctx, mod: Module, call: ast.Call, kind: str, *, floor: int, var: str | None) -> dict[str, Any]:  # noqa: PLR0913 - the walk's context plus where the step sits
     kw = _kwargs(call)
     step: dict[str, Any] = {"id": _literal(kw.get("id")) or "", "type": kind, "file": mod.rel, "line": call.lineno}
     if heading := _heading(mod, call.lineno, floor):
@@ -340,8 +340,8 @@ def _steps(  # noqa: C901, PLR0911, PLR0913, PLR0917 - one branch per way a cour
             out += _steps(ctx, mod, el.value if isinstance(el, ast.Starred) else el, node.lineno, None, depth + 1)
         return out
     name = _call_name(node)
-    if name in STEP_CLASSES:
-        return [_step(ctx, mod, node, name, floor=floor, var=var)]  # type: ignore[arg-type]
+    if isinstance(node, ast.Call) and name in STEP_CLASSES:
+        return [_step(ctx, mod, node, name, floor=floor, var=var)]
     if isinstance(node, ast.Name):
         found = _lookup(ctx, mod, node.id)
         if found:
@@ -450,9 +450,9 @@ def export(root: Path, module_id: str = "", repo_root: Path | None = None) -> di
     courses = []
     for mod in ctx.modules.values():
         for var, expr in mod.assigns.items():
-            if _call_name(expr) != "Course":
+            if not isinstance(expr, ast.Call) or _call_name(expr) != "Course":
                 continue
-            kw = _kwargs(expr)  # type: ignore[arg-type]
+            kw = _kwargs(expr)
             course: dict[str, Any] = {
                 "id": _literal(kw.get("id")) or var,
                 "var": var,

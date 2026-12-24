@@ -1,7 +1,7 @@
 import math
 import random
 
-from PySide6.QtCore import (  # type: ignore[attr-defined]
+from PySide6.QtCore import (
     Property,
     QEasingCurve,
     QPointF,

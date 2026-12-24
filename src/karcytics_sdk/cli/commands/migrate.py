@@ -9,7 +9,7 @@ def setup_migrate_parser(subparsers):
     migrate_parser.set_defaults(func=migrate_plugin)
 
 
-def migrate_plugin(args) -> bool:  # noqa: C901
+def migrate_plugin(args) -> bool:  # noqa: C901 - one migration step after another, in order
     """Migrate a legacy plugin to the new architecture (pyproject.toml, src/ layout)."""
     print(f"Migrating legacy plugin at {args.plugin_dir} to new SDK architecture...")
 

@@ -64,9 +64,9 @@ class GalacticLoader(QQuickWidget):
         root = self.rootObject()
         if root:
             if hasattr(root, "warpOutFinished"):
-                root.warpOutFinished.connect(self.warp_out_finished.emit)  # type: ignore[attr-defined]
+                root.warpOutFinished.connect(self.warp_out_finished.emit)
             if hasattr(root, "fadeOutFinished"):
-                root.fadeOutFinished.connect(self.fade_out_finished.emit)  # type: ignore[attr-defined]
+                root.fadeOutFinished.connect(self.fade_out_finished.emit)
             self.update_colors()
 
     def update_colors(self) -> None:

@@ -57,7 +57,7 @@ def _parse_comment(text: str, line: int, comment_only: bool) -> list[Directive]:
             if not match:
                 continue
             # The reason may follow in later `#` segments, unless those are
-            # directives of their own (`# type: ignore`).
+            # directives of their own (a second type-ignore comment).
             rest = [match["rest"]]
             for later in segments[index + 1 :]:
                 if any(p.match(later) for _, p in _DIRECTIVES):

@@ -2,14 +2,15 @@ import logging
 
 import pytest
 
+from karcytics_sdk.plugin import logging as plugin_logging
 from karcytics_sdk.plugin.logging import _NOISY_THIRD_PARTY_LOGGERS, configure_plugin_logging
 
 
 @pytest.fixture(autouse=True)
 def _restore_root_logger():
     """configure_plugin_logging() mutates the root logger process-wide and
-    is deliberately idempotent (guarded by an attribute on the root logger
-    itself) — both effects must be undone after each test or later tests
+    is deliberately idempotent (guarded by a module-level record of
+    the log file) — both effects must be undone after each test or later tests
     (here and in unrelated modules sharing this process) would see stale
     handlers or skip real configuration because the guard looks already-set.
     It also pins known-noisy third-party loggers to WARNING; those levels
@@ -30,9 +31,7 @@ def _restore_root_logger():
         root.setLevel(original_level)
         for name, level in original_noisy_levels.items():
             logging.getLogger(name).setLevel(level)
-        for attr in ("_karcytics_plugin_logging_configured", "_karcytics_plugin_log_file"):
-            if hasattr(root, attr):
-                delattr(root, attr)
+        plugin_logging._configured_log_file = None
 
 
 def test_configure_plugin_logging_creates_a_rotating_file_under_plugin_workers(tmp_path):

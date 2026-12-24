@@ -5,6 +5,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
+ED25519_KEY_BYTES = 32  # length of a raw Ed25519 public key
+
 
 @dataclass
 class TrustLink:

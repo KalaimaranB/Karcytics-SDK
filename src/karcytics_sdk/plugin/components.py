@@ -227,14 +227,14 @@ class BioButton(QPushButton):
 
             if self._glow_effect is None:
                 self._glow_effect = QGraphicsDropShadowEffect(self)
-                self.setGraphicsEffect(self._glow_effect)  # type: ignore[arg-type]
+                self.setGraphicsEffect(self._glow_effect)  # type: ignore[arg-type]  # set just above; mypy loses the narrowing on the attribute
 
             if self._glow_effect is not None:
                 self._glow_effect.setBlurRadius(15)
                 self._glow_effect.setOffset(0, 0)
                 self._glow_effect.setColor(QColor(Colors.GLOW_COLOR))
         elif self._glow_effect:
-            self.setGraphicsEffect(None)  # type: ignore[arg-type]
+            self.setGraphicsEffect(None)
             self._glow_effect = None
 
 

@@ -175,13 +175,13 @@ def _terminate_this_process_on_windows(code: int) -> None:
     import ctypes
     from ctypes import wintypes
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]  # Windows-only; mypy runs on macOS
     kernel32.GetCurrentProcess.argtypes = []
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
     kernel32.TerminateProcess.restype = wintypes.BOOL
     if not kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code):
-        error = ctypes.get_last_error()  # type: ignore[attr-defined]
+        error = ctypes.get_last_error()  # type: ignore[attr-defined]  # Windows-only; mypy runs on macOS
         try:
             sys.stderr.write(f"TerminateProcess failed (error {error}); exiting via os._exit\n")
             sys.stderr.flush()
@@ -402,7 +402,7 @@ def _format_about_developer(info: dict[str, str]) -> str:
     return f"<h3>{info.get('name', '')}</h3><p>{info.get('role', '')}</p>{bio_paragraphs}"
 
 
-def _show_fetched_about(  # noqa: PLR0913, PLR0917
+def _show_fetched_about(  # noqa: PLR0913, PLR0917 - shared by both About items, which differ in every argument
     window: QMainWindow,
     client: Any,
     logger: Any,
@@ -514,8 +514,8 @@ def _build_menu_bar(window: QMainWindow, logger: Any) -> None:
     for action in (builder.undo_action, builder.redo_action):
         if action is not None:
             action.setEnabled(False)
-    window._undo_action = builder.undo_action  # type: ignore[attr-defined]
-    window._redo_action = builder.redo_action  # type: ignore[attr-defined]
+    window._undo_action = builder.undo_action  # type: ignore[attr-defined]  # read back by _wire_undo_menu
+    window._redo_action = builder.redo_action  # type: ignore[attr-defined]  # read back by _wire_undo_menu
 
     port = os.environ.get("KARCYTICS_CORE_SERVICES_PORT")
     token = os.environ.get("KARCYTICS_CORE_SERVICES_TOKEN")
@@ -562,7 +562,7 @@ def _build_menu_bar(window: QMainWindow, logger: Any) -> None:
         academy_action = QAction("🎓 Academy", window)
         academy_action.setMenuRole(QAction.MenuRole.NoRole)
         help_menu.addAction(academy_action)
-        window._academy_menu_action = academy_action  # type: ignore[attr-defined]
+        window._academy_menu_action = academy_action  # type: ignore[attr-defined]  # kept on the window so it lives as long as the window
 
 
 def _focused_text_editor() -> Any | None:
@@ -612,11 +612,11 @@ def _wire_undo_menu(window: QMainWindow, panel: QWidget, logger: Any) -> None:
     if not all(callable(getattr(panel, name, None)) for name in ("undo", "redo", "can_undo", "can_redo")):
         return
 
-    window._undo_target = panel  # type: ignore[attr-defined]
+    window._undo_target = panel  # type: ignore[attr-defined]  # kept on the window so it lives as long as the window
 
     def _sync() -> None:
-        undo_action.setEnabled(bool(panel.can_undo()))  # type: ignore[attr-defined]
-        redo_action.setEnabled(bool(panel.can_redo()))  # type: ignore[attr-defined]
+        undo_action.setEnabled(bool(panel.can_undo()))  # type: ignore[attr-defined]  # checked callable above
+        redo_action.setEnabled(bool(panel.can_redo()))  # type: ignore[attr-defined]  # checked callable above
         undo_text = getattr(panel, "undo_text", None)
         redo_text = getattr(panel, "redo_text", None)
         undo_action.setText(undo_text() if callable(undo_text) else "Undo")
@@ -793,7 +793,7 @@ def _reveal_panel_behind_loader(loader: Any, panel: QWidget, window: ClosableMai
         loader.warp_out()
 
 
-def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
+def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole startup; every keyword is a plugin hook
     panel_factory: Callable[[], QWidget],
     *,
     window_title: str = "Karcytics Module",
@@ -875,7 +875,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     # sys.stdin.buffer.read() deadlocks (numpy/numpy#24290 — numpy's console
     # setup waits on the BufferedReader lock the reader holds). Every later
     # import of it, from any plugin code, is then a sys.modules hit.
-    import numpy  # noqa: F401
+    import numpy  # noqa: F401 - imported for its side effect: loads it before the reader thread starts
 
     # Same hazard for the rest of the plugin API's Qt/matplotlib-backed
     # modules: `karcytics_sdk.plugin` resolves its exports lazily (so the CLI
@@ -1220,7 +1220,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     agent_endpoint.attach(panel)
     _wire_academy_menu(window, panel, logger)
     _wire_undo_menu(window, panel, logger)
-    window._close_guard = panel  # type: ignore[attr-defined]
+    window._close_guard = panel
     if on_panel_ready is not None:
         try:
             on_panel_ready(window, panel)

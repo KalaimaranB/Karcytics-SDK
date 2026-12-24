@@ -65,7 +65,7 @@ class DirtyTrackingGraphicsScene(QGraphicsScene):
         """Remove `item`, also dropping its tracked bounding-rect history."""
         if item is not None:
             self._last_bounds.pop(id(item), None)
-        super().removeItem(item)  # type: ignore[arg-type]
+        super().removeItem(item)  # type: ignore[arg-type]  # Qt ignores None; the override keeps the base signature
 
 
 class DirtyTrackingGraphicsView(QGraphicsView):

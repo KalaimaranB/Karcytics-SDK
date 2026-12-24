@@ -450,7 +450,7 @@ class PluginDaemon(QObject):
                 self._stderr_tail.append(text)
                 self._logger.debug(text, extra={"log_event": "worker_stderr"})
 
-    def _read_bytes_exact(self, num_bytes: int, timeout: float, buf: bytearray) -> bool:  # noqa: C901, PLR0911, PLR0912
+    def _read_bytes_exact(self, num_bytes: int, timeout: float, buf: bytearray) -> bool:  # noqa: C901, PLR0911, PLR0912 - each early return is one pipe state (EOF, timeout, EAGAIN)
         """Read exactly num_bytes into buf (appended in place) using non-blocking os.read.
 
         Bytes already read are kept in `buf` across calls instead of being
@@ -536,7 +536,7 @@ class PluginDaemon(QObject):
         self._read_payload_len = None
         return msgpack.unpackb(payload, raw=False)
 
-    def call(  # noqa: C901
+    def call(  # noqa: C901 - retry, cancel and timeout share one frame loop
         self,
         method: str,
         kwargs: dict[str, Any],

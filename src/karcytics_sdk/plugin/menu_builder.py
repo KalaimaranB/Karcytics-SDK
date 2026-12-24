@@ -121,7 +121,7 @@ class StandardMenuBuilder:
         assert theme_menu is not None
         return theme_menu
 
-    def add_help_menu(  # noqa: PLR0913, PLR0917
+    def add_help_menu(  # noqa: PLR0913, PLR0917 - one optional callback per Help item
         self,
         docs_cb: Callable | None = None,
         wiki_cb: Callable | None = None,

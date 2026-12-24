@@ -19,6 +19,7 @@ from typing import Any
 # function it JIT-compiles. Pinning them back to WARNING here keeps root at
 # DEBUG for plugin code while silencing dependency-internal noise.
 _NOISY_THIRD_PARTY_LOGGERS = ("numba", "llvmlite", "matplotlib")
+_configured_log_file: Path | None = None  # set once this process is configured
 
 
 class PluginLoggerAdapter(logging.LoggerAdapter):
@@ -82,9 +83,10 @@ def configure_plugin_logging(plugin_id: str, log_dir: Path | None = None) -> Pat
     stderr handler so DEBUG+ actually reaches the existing relay too.
     Idempotent — safe to call more than once for the same process.
     """
+    global _configured_log_file
+    if _configured_log_file is not None:
+        return _configured_log_file
     root = logging.getLogger()
-    if getattr(root, "_karcytics_plugin_logging_configured", False):
-        return root._karcytics_plugin_log_file  # type: ignore[attr-defined]
 
     if log_dir is None:
         log_dir = Path.home() / ".karcytics" / "logs" / "plugin_workers"
@@ -106,6 +108,5 @@ def configure_plugin_logging(plugin_id: str, log_dir: Path | None = None) -> Pat
         logging.getLogger(noisy_logger_name).setLevel(logging.WARNING)
     root.addHandler(file_handler)
     root.addHandler(stream_handler)
-    root._karcytics_plugin_logging_configured = True  # type: ignore[attr-defined]
-    root._karcytics_plugin_log_file = log_file  # type: ignore[attr-defined]
+    _configured_log_file = log_file
     return log_file

@@ -38,6 +38,8 @@ from .components import PrimaryButton
 from .theme_fallback import Colors, theme_manager
 
 _RGB_CHANNELS = 3
+_GREY_NDIM = 2  # height x width, no channel axis
+_UM_PER_MM = 1000
 _SCALE_BAR_TARGET_FRACTION = 0.2  # aim for a bar ~20% of the viewport width
 _SCALE_BAR_MARGIN_PX = 16
 _SCALE_BAR_THICKNESS_PX = 4
@@ -62,7 +64,7 @@ def array_to_pixmap(image: np.ndarray) -> QPixmap:
         display = ((image.astype(np.float64) - lo) / span * 255).astype(np.uint8)
     display = np.ascontiguousarray(display)
     h, w = display.shape[:2]
-    if display.ndim == 2:  # noqa: PLR2004
+    if display.ndim == _GREY_NDIM:
         qimage = QImage(display.data, w, h, w, QImage.Format.Format_Grayscale8)
     else:
         qimage = QImage(display.data, w, h, 3 * w, QImage.Format.Format_RGB888)
@@ -79,8 +81,8 @@ def nice_scale_bar_length(um_per_px: float, viewport_px: float, zoom: float) -> 
 
 
 def _format_um(value: float) -> str:
-    if value >= 1000:  # noqa: PLR2004
-        return f"{value / 1000:g} mm"
+    if value >= _UM_PER_MM:
+        return f"{value / _UM_PER_MM:g} mm"
     return f"{value:g} µm"
 
 

@@ -127,6 +127,7 @@ class AnalysisWorker(QObject):
         super().__init__(parent)
         self.analyzer = analyzer
         self.state = state
+        self.task_id = ""  # set by the scheduler that runs it
 
         # Link the analyzer signals to our worker proxy signals
         self.analyzer.signals.analysis_progress.connect(self.progress.emit)

@@ -136,6 +136,9 @@ convention = "google"
 "src/karcytics_sdk/plugin/course_complete_overlay.py" = ["PLR2004"]
 "src/karcytics_sdk/plugin/academy_driver.py" = ["C901"]
 "src/karcytics_sdk/plugin/academy_window.py" = ["PLR2004", "PLR0915"]
+# Deprecated Gel & Blot band-image code, removed in 4.0 (see its docstring):
+# its thresholds are tuned band-detection values, not worth renaming now.
+"src/karcytics_sdk/contrib/image_utils.py" = ["C901", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004"]
 
 [tool.mypy]
 python_version = "3.12"

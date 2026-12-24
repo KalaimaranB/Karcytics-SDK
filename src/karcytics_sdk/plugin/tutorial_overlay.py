@@ -290,10 +290,10 @@ class TutorialOverlay(QWidget):
             self.btn_close,
             "color: {FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;",
         )
-        self.btn_close.enterEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore
+        self.btn_close.enterEvent = lambda e: self.btn_close.setStyleSheet(
             f"color: {Colors.FG_PRIMARY}; border: none; font-size: 16px; font-weight: bold;"
         )
-        self.btn_close.leaveEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore
+        self.btn_close.leaveEvent = lambda e: self.btn_close.setStyleSheet(
             f"color: {Colors.FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;"
         )
         self.btn_close.clicked.connect(self._prompt_close)
@@ -1489,7 +1489,7 @@ class TutorialOverlay(QWidget):
         if hasattr(self, "btn_previous") and self.footer_layout.indexOf(self.btn_previous) != -1:
             self.footer_layout.removeWidget(self.btn_previous)
             self.btn_previous.hide()
-            self.btn_previous.setParent(None)  # type: ignore[arg-type]
+            self.btn_previous.setParent(None)
         while self.btn_layout.count():
             item = self.btn_layout.takeAt(0)
             if item is None:
@@ -1498,7 +1498,7 @@ class TutorialOverlay(QWidget):
             if w is not None:
                 if w in persistent:
                     w.hide()
-                    w.setParent(None)  # type: ignore[arg-type]
+                    w.setParent(None)
                 else:
                     w.hide()  # deleteLater is deferred; don't paint stale buttons meanwhile
                     w.deleteLater()

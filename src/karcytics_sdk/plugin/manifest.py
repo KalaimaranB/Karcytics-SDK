@@ -1,10 +1,5 @@
 import dataclasses
-
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib  # type: ignore
-
+import tomllib
 
 VALID_PROCESS_MODELS = ("in_process", "isolated")
 
