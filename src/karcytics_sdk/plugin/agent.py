@@ -57,7 +57,7 @@ Rules a module's actions follow:
 
 * Handlers run on the module's GUI thread (requests arrive through
   `_RequestBridge`), so they may read and change widgets directly. Keep them
-  quick; a long computation blocks the window like any other GUI-thread work.
+  quick: long work is a ``kind="compute"`` action that starts a job (agent_jobs.py).
 * An action that changes the analysis sets ``mutates=True`` and goes through
   the module's normal functions, the ones its buttons call, so the change is
   in undo history and shows on screen. The Hub hides mutating actions when
@@ -92,8 +92,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .agent_jobs import GET_JOB, AgentJobs, declare_job_actions
 from .agent_policy import (
     CHANGE,
+    COMPUTE,
     DATA_KINDS,
     DIRECT,
     GROUP_MODES,
@@ -193,6 +195,7 @@ class AgentContext:
     policy: AgentPolicy
     aliases: SampleAliases
     confirmer: Confirmer = _refuse_all
+    jobs: AgentJobs = field(default_factory=AgentJobs)  # for compute actions; see agent_jobs.py
 
     def confirm(self, question: str) -> bool:
         """Ask the user in the module's window. False if they deny, time out, or no one can be asked."""
@@ -263,6 +266,7 @@ class AgentActions:
         self._actions: dict[str, AgentAction] = {}
         self._groups: dict[str, AgentGroup] = {}
         self.aliases = SampleAliases()
+        self.jobs = AgentJobs()
         self.group(CORE_GROUP, "Core", "Look at the analysis: samples, channels, populations and plots.")
         if guide:
             text = textwrap.dedent(guide).strip()
@@ -334,6 +338,8 @@ class AgentActions:
             raise ValueError(f"Action {name!r}: sends {unknown} are not among {DATA_KINDS}.")
         action = AgentAction(name, description, handler, schema, title, group, kind, sends, confirm)
         self._actions[name] = action
+        if kind == COMPUTE and GET_JOB not in self._actions:
+            declare_job_actions(self, AgentResult)
         return action
 
     def action(  # noqa: PLR0913 - mirrors add(); all keyword-only
@@ -383,7 +389,7 @@ class AgentActions:
 
     def context(self, name: str, policy: AgentPolicy, confirmer: Confirmer | None = None) -> AgentContext:
         self.aliases.hidden = policy.hide_sample_names
-        return AgentContext(name, policy, self.aliases, confirmer or _refuse_all)
+        return AgentContext(name, policy, self.aliases, confirmer or _refuse_all, self.jobs)
 
     def run(
         self,

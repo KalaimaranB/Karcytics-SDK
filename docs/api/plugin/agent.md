@@ -80,6 +80,30 @@ A handler whose first parameter is `ctx` receives an `AgentContext`:
 - `ctx.sample_name(real)` and `ctx.real_sample(given)`: when the user hides sample names, samples are `S1`, `S2`… to the assistant, numbered once per module process. Call these unconditionally; with names shown they return what they're given. `ctx.aliases.redact(text)` replaces real names inside free text. Pictures that show sample names must be drawn with the aliases.
 - `ctx.confirm(question)`: ask in the window from inside a handler, when the question depends on what the handler finds.
 
+### Long jobs
+
+A run that takes minutes (clustering, segmentation) is a `kind="compute"` action that
+starts the module's own worker and returns at once. The Hub waits only about 90 s for
+one call.
+
+```python
+@actions.action(kind="compute", group="clustering", sends=["summaries"])
+def run_clustering(ctx, population: str):
+    """Cluster a population in the background."""
+    job = ctx.jobs.create(f"Clustering {population}")
+    worker = service.start(population)          # the same worker the window's button uses
+    worker.progress.connect(job.progress)       # job.progress(fraction, message), any thread
+    worker.finished.connect(lambda r: job.finish(summarise(r)))
+    worker.failed.connect(job.fail)
+    job.on_cancel(worker.cancel)
+    return job.started()                        # {"job_id": ..., "how_to_read": ...}
+```
+
+Declaring the first `compute` action adds `get_job` (progress, then the result, any
+action result including pictures) and `cancel_job` (runs your `on_cancel` callbacks) to
+the core group. If the user cancels in the window, call `job.cancel()` so the assistant
+hears it. Finished jobs are kept for the last 20.
+
 ### Testing
 
 `actions.run(name, arguments, policy=AgentPolicy(...), confirmer=lambda question: True)` runs an action exactly as a call from the Hub would, under any policy, with your own answer to "may it?".
