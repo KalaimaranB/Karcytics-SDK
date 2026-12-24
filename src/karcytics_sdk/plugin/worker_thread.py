@@ -78,7 +78,7 @@ class OneShotWorkerThread(QThread):
     def run(self) -> None:
         try:
             result = self._execute()
-        except Exception as exc:  # noqa: BLE001 - reported via signal, not re-raised
+        except Exception as exc:
             logger.exception("%s failed in background thread", type(self).__name__)
             self.finished_err.emit(str(exc))
         else:

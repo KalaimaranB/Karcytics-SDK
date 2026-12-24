@@ -100,6 +100,7 @@ select = [
     "D",            # pydocstyle
     "C90",          # mccabe complexity
     "PLR",          # pylint refactoring (complexity)
+    "RUF100",       # a noqa must suppress something
 ]
 ignore = [
     "E501",  # Line too long (handled by formatting standards)

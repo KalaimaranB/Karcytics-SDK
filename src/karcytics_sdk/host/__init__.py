@@ -38,12 +38,12 @@ def __getattr__(name: str):
     lazy lets the SDK CLI (signing, license checks) run there.
     """
     if name == "QtThreadBridge":
-        from .qt_bridge import QtThreadBridge  # noqa: PLC0415
+        from .qt_bridge import QtThreadBridge
 
         globals()["QtThreadBridge"] = QtThreadBridge
         return QtThreadBridge
     if name in _AI_SYMBOLS:
-        from .ai import AIAssistant, AIServerManager, ai_manager  # noqa: PLC0415
+        from .ai import AIAssistant, AIServerManager, ai_manager
 
         globals()["AIAssistant"] = AIAssistant
         globals()["AIServerManager"] = AIServerManager

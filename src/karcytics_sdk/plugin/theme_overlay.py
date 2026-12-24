@@ -39,7 +39,7 @@ class ThemeChangeOverlay(QWidget):
     def text(self) -> str:
         return self._text
 
-    def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt override
+    def paintEvent(self, event: Any) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         background = QColor(Colors.BG_DARKER)

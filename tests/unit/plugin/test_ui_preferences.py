@@ -33,7 +33,7 @@ def _fake_client(themes=None, current_name=None, switch_error=None):
     return client
 
 
-def test_theme_page_lists_every_theme_from_every_category(qapp):  # noqa: ARG001
+def test_theme_page_lists_every_theme_from_every_category(qapp):
     themes = {
         "Dark": [["Karcytics Default", "/themes/default.json"]],
         "Light": [["Daylight", "/themes/daylight.json"]],
@@ -47,7 +47,7 @@ def test_theme_page_lists_every_theme_from_every_category(qapp):  # noqa: ARG001
     assert labels == {"Karcytics Default", "Daylight"}
 
 
-def test_theme_page_preselects_the_hubs_current_theme(qapp):  # noqa: ARG001
+def test_theme_page_preselects_the_hubs_current_theme(qapp):
     themes = {"Dark": [["Karcytics Default", "/themes/default.json"], ["Nebula", "/themes/nebula.json"]]}
     client = _fake_client(themes=themes, current_name="Nebula")
 
@@ -57,7 +57,7 @@ def test_theme_page_preselects_the_hubs_current_theme(qapp):  # noqa: ARG001
     assert [b.text() for b in checked] == ["Nebula"]
 
 
-def test_theme_page_switch_calls_the_real_handler_contract(qapp):  # noqa: ARG001
+def test_theme_page_switch_calls_the_real_handler_contract(qapp):
     """Regression test: this used to call client.call("theme.switch_theme",
     {"theme_path": ...}) — a positional dict CoreServicesClient.call() (which
     only accepts **kwargs) can't accept, and a key name
@@ -74,7 +74,7 @@ def test_theme_page_switch_calls_the_real_handler_contract(qapp):  # noqa: ARG00
     client.call.assert_any_call("theme.switch_theme", path="/themes/default.json")
 
 
-def test_theme_page_reports_switch_failure_without_crashing(qapp):  # noqa: ARG001
+def test_theme_page_reports_switch_failure_without_crashing(qapp):
     themes = {"Dark": [["Karcytics Default", "/themes/default.json"]]}
     client = _fake_client(themes=themes, switch_error=RuntimeError("hub unreachable"))
 
@@ -85,7 +85,7 @@ def test_theme_page_reports_switch_failure_without_crashing(qapp):  # noqa: ARG0
     assert "hub unreachable" in page._status_label.text()
 
 
-def test_theme_page_degrades_gracefully_when_hub_unreachable(qapp):  # noqa: ARG001
+def test_theme_page_degrades_gracefully_when_hub_unreachable(qapp):
     client = MagicMock()
     client.call.side_effect = RuntimeError("connection refused")
 
@@ -95,7 +95,7 @@ def test_theme_page_degrades_gracefully_when_hub_unreachable(qapp):  # noqa: ARG
     assert "connection refused" in page._status_label.text()
 
 
-def test_preferences_dialog_add_page_selects_first_page_by_default(qapp):  # noqa: ARG001
+def test_preferences_dialog_add_page_selects_first_page_by_default(qapp):
     from PySide6.QtWidgets import QWidget
 
     dialog = SDKPreferencesDialog(client=MagicMock())
@@ -105,7 +105,7 @@ def test_preferences_dialog_add_page_selects_first_page_by_default(qapp):  # noq
     assert dialog.nav_list.currentRow() == 0
 
 
-def test_preferences_dialog_is_styled_like_the_hubs_own_dialog(qapp):  # noqa: ARG001
+def test_preferences_dialog_is_styled_like_the_hubs_own_dialog(qapp):
     """Regression guard: SDKPreferencesDialog used to have no stylesheet at
     all, so an isolated plugin's Preferences dialog looked visibly different
     (unstyled) from the Hub's own in-process PreferencesDialog.
@@ -122,12 +122,12 @@ class TestAutosaveWorkflowsPreferencesPage:
         controller.enabled = enabled
         return controller
 
-    def test_checkbox_reflects_the_controllers_current_state(self, qapp):  # noqa: ARG001
+    def test_checkbox_reflects_the_controllers_current_state(self, qapp):
         page = AutosaveWorkflowsPreferencesPage(self._fake_controller(enabled=True))
 
         assert page._checkbox.isChecked() is True
 
-    def test_toggling_the_checkbox_updates_the_controller(self, qapp):  # noqa: ARG001
+    def test_toggling_the_checkbox_updates_the_controller(self, qapp):
         controller = self._fake_controller(enabled=False)
         page = AutosaveWorkflowsPreferencesPage(controller)
 
@@ -136,7 +136,7 @@ class TestAutosaveWorkflowsPreferencesPage:
         controller.set_enabled.assert_called_once_with(True)
 
 
-def test_dialog_exposes_stable_names_and_current_page_title_for_academy_courses(qapp):  # noqa: ARG001
+def test_dialog_exposes_stable_names_and_current_page_title_for_academy_courses(qapp):
     from PySide6.QtWidgets import QWidget
 
     from karcytics_sdk.plugin.ui_preferences import PREFERENCES_DIALOG_OBJECT_NAME

@@ -43,11 +43,11 @@ class IValidator(ABC):
         """Evaluate the current application state. Returns True if valid."""
         pass
 
-    def check(self, app_state: Any, context: Any = None) -> bool:  # noqa: ARG002 - used by overrides
+    def check(self, app_state: Any, context: Any = None) -> bool:
         """What the Academy calls: `validate()` unless overridden to read `context`."""
         return self.validate(app_state)
 
-    def describe(self, app_state: Any, context: Any = None) -> ValidationFailure | None:  # noqa: ARG002 - used by overrides
+    def describe(self, app_state: Any, context: Any = None) -> ValidationFailure | None:
         """What the Academy calls on failure: `describe_failure()` unless overridden."""
         return self.describe_failure(app_state)
 

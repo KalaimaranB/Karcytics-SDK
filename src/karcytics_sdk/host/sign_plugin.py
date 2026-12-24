@@ -508,8 +508,8 @@ class PluginSigner:
         """
         if not walk:
             try:
-                result = subprocess.run(  # noqa: S603
-                    ["git", "-C", str(plugin_path), "ls-files"],  # noqa: S607
+                result = subprocess.run(
+                    ["git", "-C", str(plugin_path), "ls-files"],
                     capture_output=True,
                     text=True,
                     check=True,

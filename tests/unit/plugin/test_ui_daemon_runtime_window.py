@@ -9,7 +9,7 @@ hearing about this.
 from karcytics_sdk.plugin.ui_daemon_runtime import ClosableMainWindow
 
 
-def test_native_close_invokes_callback(qapp):  # noqa: ARG001
+def test_native_close_invokes_callback(qapp):
     calls = []
     window = ClosableMainWindow(on_close=lambda: calls.append(True))
 
@@ -18,7 +18,7 @@ def test_native_close_invokes_callback(qapp):  # noqa: ARG001
     assert calls == [True]
 
 
-def test_close_callback_fires_exactly_once(qapp):  # noqa: ARG001
+def test_close_callback_fires_exactly_once(qapp):
     calls = []
     window = ClosableMainWindow(on_close=lambda: calls.append(True))
 
@@ -28,7 +28,7 @@ def test_close_callback_fires_exactly_once(qapp):  # noqa: ARG001
     assert len(calls) == 1
 
 
-def test_programmatic_close_via_hub_request_skips_callback(qapp):  # noqa: ARG001
+def test_programmatic_close_via_hub_request_skips_callback(qapp):
     """When the Hub itself asked the window to close (an `exit`/
     `close_requested` request, not the user clicking the native close
     button), the worker is already telling the Hub directly via that
@@ -53,7 +53,7 @@ class _Guard:
         return self.allow
 
 
-def test_panel_can_veto_a_user_close(qapp):  # noqa: ARG001
+def test_panel_can_veto_a_user_close(qapp):
     """Unsaved changes + Cancel: the window stays open and the Hub isn't told."""
     calls = []
     window = ClosableMainWindow(on_close=lambda: calls.append(True))
@@ -69,7 +69,7 @@ def test_panel_can_veto_a_user_close(qapp):  # noqa: ARG001
     assert calls == [True]
 
 
-def test_hub_requested_close_is_never_vetoed(qapp):  # noqa: ARG001
+def test_hub_requested_close_is_never_vetoed(qapp):
     guard = _Guard(allow=False)
     window = ClosableMainWindow(on_close=lambda: None)
     window._close_guard = guard
@@ -79,7 +79,7 @@ def test_hub_requested_close_is_never_vetoed(qapp):  # noqa: ARG001
     assert guard.asked == 0
 
 
-def test_panel_without_confirm_close_never_blocks(qapp):  # noqa: ARG001
+def test_panel_without_confirm_close_never_blocks(qapp):
     window = ClosableMainWindow(on_close=lambda: None)
     window._close_guard = object()
     window.show()

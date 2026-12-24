@@ -210,7 +210,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.current_costume = CostumeFactory.get_costume(theme_name)
         self.current_costume.attach(self)
 
-    def speak(self, text: str):  # noqa: ARG002
+    def speak(self, text: str):
         """Starts the character's talking animation."""
         self.is_talking = True
         self.talking_timer = 150  # Roughly 4 seconds of lip flap
@@ -255,19 +255,19 @@ class CytoWidget(QGraphicsView, DraggableMixin):
                 path.lineTo(x, y)
         self.body.setPath(path)
 
-    def drawBackground(self, painter, rect):  # noqa: N802
+    def drawBackground(self, painter, rect):
         """Override to prevent QGraphicsView from painting any background fill."""
         pass  # Intentionally empty — transparency handled by overlay paintEvent
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if not self._handle_drag_press(event):
             super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         if not self._handle_drag_move(event):
             super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+    def mouseReleaseEvent(self, event) -> None:
         if not self._handle_drag_release(event):
             super().mouseReleaseEvent(event)
 

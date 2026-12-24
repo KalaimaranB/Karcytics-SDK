@@ -16,7 +16,7 @@ from karcytics_sdk.plugin.menu_builder import StandardMenuBuilder
 
 
 @pytest.fixture
-def window(qapp):  # noqa: ARG001
+def window(qapp):
     win = QMainWindow()
     yield win
     win.close()

@@ -178,14 +178,14 @@ class SDKThemePreferencesPage(QWidget):
 
         try:
             categorized_themes = client.call("theme.list_categorized_themes")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             categorized_themes = {}
             self._status_label.setText(f"Could not reach the Hub for the theme list: {exc}")
 
         current_name = None
         try:
             current_name = (client.call("theme.get_current_theme_name") or {}).get("name")
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass  # Not fatal — themes just won't show which one is active.
 
         self.button_group = QButtonGroup(self)
@@ -219,7 +219,7 @@ class SDKThemePreferencesPage(QWidget):
             return
         try:
             self.client.call("theme.switch_theme", path=path)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._status_label.setText(f"Failed to switch theme: {exc}")
 
 

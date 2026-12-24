@@ -25,7 +25,7 @@ def test_dispatch_unknown_method_returns_error_payload():
 
 
 def test_dispatch_handler_exception_is_contained_as_error_payload():
-    def _boom(kwargs):  # noqa: ARG001
+    def _boom(kwargs):
         raise ValueError("kaboom")
 
     dispatcher = RequestDispatcher()
@@ -39,8 +39,8 @@ def test_dispatch_handler_exception_is_contained_as_error_payload():
 
 def test_later_registration_overrides_earlier_handler():
     dispatcher = RequestDispatcher()
-    dispatcher.register("greet", lambda kwargs: {"v": 1})  # noqa: ARG005
-    dispatcher.register("greet", lambda kwargs: {"v": 2})  # noqa: ARG005
+    dispatcher.register("greet", lambda kwargs: {"v": 1})
+    dispatcher.register("greet", lambda kwargs: {"v": 2})
 
     result = dispatcher.dispatch({"method": "greet", "kwargs": {}})
 

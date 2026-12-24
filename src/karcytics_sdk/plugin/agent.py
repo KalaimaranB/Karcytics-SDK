@@ -236,7 +236,7 @@ class AgentActions:
             value = action.handler(**arguments)
         except AgentActionError as exc:
             return error_result(str(exc))
-        except Exception as exc:  # noqa: BLE001  # a broken action must not take the module down
+        except Exception as exc:  # a broken action must not take the module down
             logger.exception("Assistant action failed.", extra={"log_event": "agent_action_failed", "action": name})
             return error_result(f"{name} failed: {type(exc).__name__}: {exc}")
         try:
@@ -396,7 +396,7 @@ class AgentEndpoint:
         if callable(self._source) and not isinstance(self._source, AgentActions):
             try:
                 built = self._source(panel)
-            except Exception:  # noqa: BLE001  # the window must come up without its assistant actions
+            except Exception:  # the window must come up without its assistant actions
                 logger.exception("Building the assistant actions failed.", extra={"log_event": "agent_actions_failed"})
                 built = None
             self._actions = built if isinstance(built, AgentActions) else None

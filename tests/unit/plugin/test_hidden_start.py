@@ -48,7 +48,7 @@ def core_services():
 
 
 @pytest.fixture
-def start(core_services, tmp_path):  # noqa: ARG001
+def start(core_services, tmp_path):
     started = []
 
     def _start(plugin_id, geometry, ask=False):

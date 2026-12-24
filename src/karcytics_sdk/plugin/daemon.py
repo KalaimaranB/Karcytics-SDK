@@ -54,7 +54,7 @@ SLOW_START_MESSAGE = (
 _CANCELLED = "the start was cancelled"
 
 
-class StartCancelled(RuntimeError):  # noqa: N818  # a normal outcome, not an error
+class StartCancelled(RuntimeError):  # a normal outcome, not an error
     """A module's start was cancelled before its window was ready.
 
     Raised by `PluginUIDaemon.ensure_started()` (and so by `call()`) when

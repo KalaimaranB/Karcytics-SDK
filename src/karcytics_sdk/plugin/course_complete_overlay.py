@@ -51,7 +51,7 @@ class HexagonBadge(QWidget):
 
     glow = Property(float, _get_glow, _set_glow)
 
-    def paintEvent(self, event):  # noqa: ARG002, N802
+    def paintEvent(self, event):
         """Paint the badge as a glowing hexagonal network graphic."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -239,7 +239,7 @@ class CourseCompleteOverlay(QWidget):
                 n["vy"] *= -1
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: ARG002, N802
+    def paintEvent(self, event) -> None:
         """Paint the overlay with a translucent background and connected accent-colored nodes."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

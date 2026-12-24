@@ -43,7 +43,7 @@ class _Panel(PluginBase):
 
 
 @pytest.fixture
-def window_and_panel(qapp, monkeypatch):  # noqa: ARG001
+def window_and_panel(qapp, monkeypatch):
     monkeypatch.delenv("KARCYTICS_CORE_SERVICES_PORT", raising=False)
     monkeypatch.delenv("KARCYTICS_CORE_SERVICES_TOKEN", raising=False)
     window = QMainWindow()
@@ -61,7 +61,7 @@ def _edit(panel: _Panel, value: int, label: str) -> None:
     panel.push_state(label)
 
 
-def test_menu_has_disabled_undo_redo_before_any_panel(qapp, monkeypatch):  # noqa: ARG001
+def test_menu_has_disabled_undo_redo_before_any_panel(qapp, monkeypatch):
     monkeypatch.delenv("KARCYTICS_CORE_SERVICES_PORT", raising=False)
     window = QMainWindow()
     rt._build_menu_bar(window, _LOG)
@@ -113,7 +113,7 @@ def test_focused_text_field_gets_its_own_undo(window_and_panel, qapp):
     assert panel.state.value == 5  # ...not the workspace step
 
 
-def test_panel_without_undo_api_is_left_unwired(qapp, monkeypatch):  # noqa: ARG001
+def test_panel_without_undo_api_is_left_unwired(qapp, monkeypatch):
     monkeypatch.delenv("KARCYTICS_CORE_SERVICES_PORT", raising=False)
     window = QMainWindow()
     rt._build_menu_bar(window, _LOG)

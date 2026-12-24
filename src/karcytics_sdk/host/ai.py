@@ -111,7 +111,7 @@ class AIServerManager:
             self.logger.info(f"Starting AI Server: {abs_model_path}")
 
             self.ai_log_path = Path.home() / ".karcytics" / "ai_server.log"
-            self.ai_log_file = open(self.ai_log_path, "w")  # noqa: SIM115
+            self.ai_log_file = open(self.ai_log_path, "w")
 
             self._process = subprocess.Popen(cmd, stdout=self.ai_log_file, stderr=self.ai_log_file, text=True)
 

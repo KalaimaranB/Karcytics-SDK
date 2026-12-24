@@ -92,7 +92,7 @@ class _SerialWorker(QObject):
             fn, context = item
             try:
                 result = fn()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self.result_ready.emit(False, str(exc), context)
             else:
                 self.result_ready.emit(True, result, context)
@@ -254,7 +254,7 @@ class ModuleStatusWidget(QWidget):
 
         self._render_state()
 
-    def paintEvent(self, event: Any) -> None:  # noqa: N802
+    def paintEvent(self, event: Any) -> None:
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(8, 9, 12, 165))
         super().paintEvent(event)
@@ -446,7 +446,7 @@ class ModuleStatusWidget(QWidget):
         elif kind in ("focus", "shutdown", "theme"):
             pass  # fire-and-forget; nothing in the UI depends on the result.
 
-    def _on_daemon_event(self, topic: str, payload: Any) -> None:  # noqa: ARG002
+    def _on_daemon_event(self, topic: str, payload: Any) -> None:
         if not shiboken6.isValid(self):
             return
         if topic == "ready":

@@ -308,7 +308,7 @@ if __name__ == "__main__":
     return script_path
 
 
-def test_configure_menus_receives_the_real_panel(core_services, menu_aware_worker_script):  # noqa: ARG001
+def test_configure_menus_receives_the_real_panel(core_services, menu_aware_worker_script):
     plugin_id = "test_runtime_configure_menus"
     daemon = PluginUIDaemon.start_instance(plugin_id, daemon_script_path=menu_aware_worker_script)
 
@@ -344,7 +344,7 @@ if __name__ == "__main__":
 
 def test_configure_menus_raising_does_not_crash_the_worker(
     core_services,
-    broken_configure_menus_worker_script,  # noqa: ARG001
+    broken_configure_menus_worker_script,
 ):
     plugin_id = "test_runtime_configure_menus_raises"
     daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=broken_configure_menus_worker_script)

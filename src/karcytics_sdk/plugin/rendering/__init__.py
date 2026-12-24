@@ -73,7 +73,7 @@ def __getattr__(name: str) -> object:
     gated here; everything else is already imported eagerly above.
     """
     if name in _MPL_LAZY_NAMES:
-        from . import mpl_canvas  # noqa: PLC0415
+        from . import mpl_canvas
 
         return getattr(mpl_canvas, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -45,7 +45,7 @@ def test_proxy_distinguishes_capability_namespace(server):
     other's methods — the capability name is a real namespace prefix, not
     just a label.
     """
-    server.register("task_scheduler.submit", lambda kwargs: "submitted")  # noqa: ARG005
+    server.register("task_scheduler.submit", lambda kwargs: "submitted")
     client = CoreServicesClient(server.port, token=server.token)
     diagnostics_proxy = RemoteCapabilityProxy(client, "diagnostics")
 

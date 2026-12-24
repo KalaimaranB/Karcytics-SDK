@@ -35,7 +35,7 @@ class _DummyPlugin(PluginBase):
 
 
 class TestSetupWorkflowAutosave:
-    def test_returns_a_started_controller(self, qapp, tmp_path):  # noqa: ARG002
+    def test_returns_a_started_controller(self, qapp, tmp_path):
         with patch("pathlib.Path.home", return_value=tmp_path):
             plugin = _DummyPlugin()
             controller = plugin.setup_workflow_autosave(
@@ -46,7 +46,7 @@ class TestSetupWorkflowAutosave:
         assert controller is plugin._workflow_autosave_controller
         assert controller._timer.isActive() is True
 
-    def test_cleanup_stops_the_controller(self, qapp, tmp_path):  # noqa: ARG002
+    def test_cleanup_stops_the_controller(self, qapp, tmp_path):
         with patch("pathlib.Path.home", return_value=tmp_path):
             plugin = _DummyPlugin()
             controller = plugin.setup_workflow_autosave(
@@ -60,7 +60,7 @@ class TestSetupWorkflowAutosave:
 
 
 class TestPopulatePreferences:
-    def test_no_op_when_autosave_was_never_set_up(self, qapp, tmp_path):  # noqa: ARG002
+    def test_no_op_when_autosave_was_never_set_up(self, qapp, tmp_path):
         with patch("pathlib.Path.home", return_value=tmp_path):
             plugin = _DummyPlugin()
             dialog = SDKPreferencesDialog(client=MagicMock())
@@ -69,7 +69,7 @@ class TestPopulatePreferences:
 
         assert dialog.nav_list.count() == 0
 
-    def test_adds_a_workspace_page_once_autosave_is_set_up(self, qapp, tmp_path):  # noqa: ARG002
+    def test_adds_a_workspace_page_once_autosave_is_set_up(self, qapp, tmp_path):
         with patch("pathlib.Path.home", return_value=tmp_path):
             plugin = _DummyPlugin()
             plugin.setup_workflow_autosave(
@@ -86,7 +86,7 @@ class TestPopulatePreferences:
 
 
 class TestPluginConfigSharing:
-    def test_autosave_preference_shares_storage_with_the_plugins_own_config(self, qapp, tmp_path):  # noqa: ARG002
+    def test_autosave_preference_shares_storage_with_the_plugins_own_config(self, qapp, tmp_path):
         """A plugin's own PluginConfig(plugin_id) and the one the autosave
         controller builds for the same plugin_id must be the exact same
         object (see PluginConfig.__new__) — otherwise one's .save() can

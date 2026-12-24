@@ -74,7 +74,7 @@ class GalacticCostume(CytoCostume):
 
         self.glow_effect = apply_glow_effect(self.blade, QColor(self.glow_color), blur_radius=22)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -82,7 +82,7 @@ class GalacticCostume(CytoCostume):
                 item.scene().removeItem(item)
         self.items.clear()
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Updates the costume's glow intensity for the current animation time.
 
         Parameters:
@@ -215,7 +215,7 @@ class MandalorianCostume(CytoCostume):
         self.items.append(self.round)
         apply_glow_effect(self.round, QColor(0, 230, 140), blur_radius=10)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -322,7 +322,7 @@ class TriStateCostume(CytoCostume):
 
         self.lens_glow = apply_glow_effect(self.lens, QColor("#ff0000"), blur_radius=15)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -330,7 +330,7 @@ class TriStateCostume(CytoCostume):
                 item.scene().removeItem(item)
         self.items.clear()
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Animate the hat rotation and magnifying-glass lens glow.
 
         Parameters:
@@ -456,7 +456,7 @@ class SubcavernCostume(CytoCostume):
             self.crystals.append(crystal)
             self.items.append(crystal)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -465,7 +465,7 @@ class SubcavernCostume(CytoCostume):
         self.items.clear()
         self.crystals.clear()
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Update the chamber glow intensity and crystal flicker for the current animation time."""
         if self.glow_effect:
             radius = 15 + math.sin(time_step * 8) * 5
@@ -584,7 +584,7 @@ class FamilyGuyCostume(CytoCostume):
                 item.scene().removeItem(item)
         self.items.clear()
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the glove a slow, gentle glow pulse — deliberately light on
         motion rather than a flashy "impact" effect competing for attention.
         """
@@ -684,7 +684,7 @@ class AvatarAangCostume(CytoCostume):
 
         apply_glow_effect(self.swirl, QColor(135, 206, 235), blur_radius=14)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach all costume items and clear the swirl reference."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -693,7 +693,7 @@ class AvatarAangCostume(CytoCostume):
         self.items.clear()
         self.swirl = None
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the staff-tip halo a slow, gentle breathing pulse."""
         if self.swirl:
             pulse = 1.0 + math.sin(time_step * 2) * 0.15
@@ -778,7 +778,7 @@ class AvatarKorraCostume(CytoCostume):
         apply_glow_effect(self.necklace, QColor(212, 240, 255), blur_radius=8)
         self.items.append(self.necklace)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -862,7 +862,7 @@ class DefaultCostume(CytoCostume):
         self.items.append(self.halo)
         apply_glow_effect(self.halo, QColor("#58a6ff"), blur_radius=8)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -871,7 +871,7 @@ class DefaultCostume(CytoCostume):
         self.items.clear()
         self.medallion = None
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the kolam medallion a gentle shimmer."""
         pass
 
@@ -936,7 +936,7 @@ class AccessibleCostume(CytoCostume):
 
         self.eye_glow = apply_glow_effect(self.sclera, QColor("#56B4E9"), blur_radius=10)
 
-    def detach(self, cyto_widget: "CytoWidget") -> None:  # noqa: ARG002
+    def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
         for item in self.items:
             item.setParentItem(None)  # type: ignore[arg-type]
@@ -944,7 +944,7 @@ class AccessibleCostume(CytoCostume):
                 item.scene().removeItem(item)
         self.items.clear()
 
-    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:  # noqa: ARG002
+    def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the eye's glow a slow, subtle pulse rather than an attention-grabbing one."""
         if self.eye_glow:
             self.eye_glow.setBlurRadius(10 + math.sin(time_step * 1.5) * 3)

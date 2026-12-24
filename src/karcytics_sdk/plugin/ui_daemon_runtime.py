@@ -163,11 +163,11 @@ def _hard_exit(code: int) -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.flush()
-        except Exception:  # noqa: BLE001, S110 - exiting regardless
+        except Exception:
             pass
     if sys.platform == "win32":
         _terminate_this_process_on_windows(code)
-    os._exit(code)  # noqa: SLF001
+    os._exit(code)
 
 
 def _terminate_this_process_on_windows(code: int) -> None:
@@ -185,7 +185,7 @@ def _terminate_this_process_on_windows(code: int) -> None:
         try:
             sys.stderr.write(f"TerminateProcess failed (error {error}); exiting via os._exit\n")
             sys.stderr.flush()
-        except Exception:  # noqa: BLE001, S110 - exiting regardless
+        except Exception:
             pass
 
 
@@ -264,7 +264,7 @@ class RequestDispatcher:
 
         try:
             return handler(kwargs)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return {"error": f"{exc}\n{traceback.format_exc()}"}
 
 
@@ -308,11 +308,11 @@ class ClosableMainWindow(QMainWindow):
         if self._overlay is not None and self.centralWidget() is not None:
             self._overlay.setGeometry(self.centralWidget().rect())
 
-    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+    def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
         self._sync_overlay_geometry()
 
-    def closeEvent(self, event: Any) -> None:  # noqa: N802
+    def closeEvent(self, event: Any) -> None:
         # A user-initiated close asks the panel first (unsaved changes): a
         # panel exposing `confirm_close() -> bool` can veto it. A close the
         # Hub requested is never vetoed — it's already been answered "ok".
@@ -416,7 +416,7 @@ def _show_fetched_about(  # noqa: PLR0913, PLR0917
     """
     try:
         info = client.call(method)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning(
             f"Failed to fetch {method} from the Hub.",
             extra={"log_event": "about_fetch_failed", "method": method, "error": str(exc)},
@@ -673,7 +673,7 @@ def _fail_theme_gate(logger: Any, plugin_id: str, message: str) -> None:
             CoreServicesClient(int(port), token=token).call(
                 "diagnostics.report_error", message=message, plugin_id=plugin_id, fatal=True
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.critical(
                 "Also failed to report the theme gate failure to the Hub.",
                 extra={"log_event": "theme_gate_report_failed"},
@@ -709,7 +709,7 @@ def _confirm_hub_theme_or_exit(logger: Any, plugin_id: str) -> None:
     client = CoreServicesClient(int(port), token=token)
     try:
         colors = client.call("theme.get_current_colors")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _fail_theme_gate(logger, plugin_id, f"Failed to fetch the Hub's current theme: {exc}")
         return
 
@@ -725,7 +725,7 @@ def _confirm_hub_theme_or_exit(logger: Any, plugin_id: str) -> None:
     # costume.
     try:
         name = (client.call("theme.get_current_theme_name") or {}).get("name")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning(f"Could not fetch the Hub's theme name: {exc}")
         name = None
     if name:
@@ -753,7 +753,7 @@ def _fetch_project_manager(logger: Any) -> Any | None:
     client = CoreServicesClient(int(port), token=token)
     try:
         return fetch_remote_project_manager(client)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning(
             "Failed to fetch the Hub's active project.",
             extra={"log_event": "project_fetch_failed", "error": str(exc)},
@@ -1076,7 +1076,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
             # Dynamic load if the module is already running
             elif hasattr(panel, "load_workflow"):
                 _invoke_load_workflow(payload, filename, metadata)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.exception(
                 "inject_workflow's deferred load raised.",
                 extra={"log_event": "workflow_injection_failed"},
@@ -1224,7 +1224,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if on_panel_ready is not None:
         try:
             on_panel_ready(window, panel)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning(
                 "Plugin's on_panel_ready() raised; continuing without it.",
                 extra={"log_event": "on_panel_ready_failed", "error": str(exc)},
@@ -1232,7 +1232,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if configure_menus is not None:
         try:
             configure_menus(window, panel)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # A plugin's own menu-building code is no less capable of
             # raising than any other plugin code, but the window itself
             # (already visible, already showing the loader) shouldn't go

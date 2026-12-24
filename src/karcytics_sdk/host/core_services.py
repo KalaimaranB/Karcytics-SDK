@@ -98,7 +98,7 @@ class CoreServicesServer:
         server = self  # captured by the request handler below
 
         class _Handler(BaseHTTPRequestHandler):
-            def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
+            def log_message(self, fmt: str, *args: Any) -> None:
                 logger.debug("CoreServicesServer: " + fmt, *args)
 
             def _is_authorized(self) -> bool:
@@ -111,7 +111,7 @@ class CoreServicesServer:
                 # timing attack narrow the token character by character.
                 return hmac.compare_digest(presented, server._token)
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 if self.path != "/rpc":
                     self.send_response(404)
                     self.end_headers()
@@ -145,7 +145,7 @@ class CoreServicesServer:
                 except KeyError as exc:
                     response = {"error": f"No handler registered: {exc}"}
                     status = 404
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("CoreServicesServer handler error: %s", exc, extra={"method": method})
                     response = {"error": str(exc)}
                     status = 500

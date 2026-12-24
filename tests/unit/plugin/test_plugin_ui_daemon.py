@@ -230,7 +230,7 @@ while True:
     def _start():
         try:
             daemon.ensure_started(timeout=10.0)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             start_exceptions.append(exc)
 
     starter = threading.Thread(target=_start)
@@ -282,7 +282,7 @@ while True:
     script_path.write_text(code, encoding="utf-8")
 
     plugin_id = "test_core_services_port_plugin"
-    PluginUIDaemon.set_core_services(54321, "secret-token")  # noqa: S106
+    PluginUIDaemon.set_core_services(54321, "secret-token")
     try:
         daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=script_path)
 

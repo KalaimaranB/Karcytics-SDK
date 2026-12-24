@@ -25,13 +25,13 @@ from PySide6.QtCore import QTimer, Signal
 from .lock import MPL_RASTER_LOCK, RasterLock
 
 
-def _mpl_canvas_base() -> type:  # noqa: ANN201
+def _mpl_canvas_base() -> type:
     """Lazily import and return ``FigureCanvasQTAgg``.
 
     Deferred so that plugins that never use ``LayeredMatplotlibCanvas``
     are not forced to have ``matplotlib`` installed in their venv.
     """
-    from matplotlib.backends.backend_qtagg import (  # noqa: PLC0415
+    from matplotlib.backends.backend_qtagg import (
         FigureCanvasQTAgg,
     )
 
@@ -68,7 +68,7 @@ class _LockedPaint:
 
     raster_lock: RasterLock
 
-    def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt's name
+    def paintEvent(self, event: Any) -> None:
         _base_paint = super().paintEvent  # type: ignore[misc]  # the canvas base, after this mixin
         self.raster_lock.try_run(lambda: _base_paint(event), self._retry_update)
 

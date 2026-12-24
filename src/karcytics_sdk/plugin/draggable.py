@@ -81,7 +81,7 @@ class DraggableMixin:
         self.dragged_by.emit(new_pos - self._drag_start_pos)  # type: ignore[attr-defined]
         return True
 
-    def _handle_drag_release(self, event) -> bool:  # noqa: ARG002
+    def _handle_drag_release(self, event) -> bool:
         if not self._drag_active:
             return False
         self._drag_active = False

@@ -36,6 +36,19 @@ repos:
         pass_filenames: false
         always_run: true
 
+      - id: karcytics-doctor
+        name: Karcytics Doctor (design rules)
+        # The SDK's design rules (structure, duplication, layering, test quality), the same
+        # ones every plugin runs. Fails only on findings over .karcytics-baseline.json, so
+        # debt can't grow. When a commit pays debt down, run
+        # `uv run karcytics-sdk doctor . --mode design --update-baseline` and commit the
+        # lowered baseline with it. The plugin-only rules (manifest, SDK widgets, theming)
+        # don't apply here: this repo is the SDK.
+        entry: uv run karcytics-sdk doctor . --mode design --baseline --no-color
+        language: system
+        pass_filenames: false
+        always_run: true
+
       - id: license-compliance
         name: License Compliance Check
         entry: uv run karcytics-sdk check-licenses

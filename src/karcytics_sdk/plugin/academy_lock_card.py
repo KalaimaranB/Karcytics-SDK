@@ -140,7 +140,7 @@ class AcademyLockCard(QWidget):
 
     # ── Qt ─────────────────────────────────────────────────────────────
 
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self._panel and event.type() == QEvent.Type.Resize:
             self.setGeometry(self._panel.rect())
         elif watched is self._panel and isinstance(event, QChildEvent) and event.added() and self._locked:
@@ -156,7 +156,7 @@ class AcademyLockCard(QWidget):
             self.raise_()
         return False
 
-    def paintEvent(self, event) -> None:  # noqa: ARG002, N802
+    def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(8, 10, 14, 190))
 

@@ -35,18 +35,18 @@ def _controller(config, has_saved_once=lambda: True, save=None, interval_ms=None
 
 
 class TestPreference:
-    def test_defaults_to_disabled(self, config, qapp):  # noqa: ARG001
+    def test_defaults_to_disabled(self, config, qapp):
         controller = _controller(config)
         assert controller.enabled is False
 
-    def test_set_enabled_persists_through_the_config(self, config, qapp):  # noqa: ARG001
+    def test_set_enabled_persists_through_the_config(self, config, qapp):
         controller = _controller(config)
         controller.set_enabled(True)
 
         assert controller.enabled is True
         assert config.get(PREFERENCE_KEY) is True
 
-    def test_shares_state_with_another_controller_over_the_same_config(self, config, qapp):  # noqa: ARG001
+    def test_shares_state_with_another_controller_over_the_same_config(self, config, qapp):
         first = _controller(config)
         second = _controller(config)
 
@@ -56,7 +56,7 @@ class TestPreference:
 
 
 class TestTick:
-    def test_enabled_and_saved_once_triggers_save_and_info_toast(self, config, qapp):  # noqa: ARG001
+    def test_enabled_and_saved_once_triggers_save_and_info_toast(self, config, qapp):
         controller = _controller(config, has_saved_once=lambda: True)
         controller.set_enabled(True)
 
@@ -67,7 +67,7 @@ class TestTick:
         _, kwargs = mock_toast.call_args
         assert kwargs["icon"] == "ℹ️"
 
-    def test_disabled_shows_warning_toast_and_does_not_save(self, config, qapp):  # noqa: ARG001
+    def test_disabled_shows_warning_toast_and_does_not_save(self, config, qapp):
         saved = []
 
         def save(on_done):
@@ -86,7 +86,7 @@ class TestTick:
         assert kwargs["icon"] == "⚠️"
         assert "hasn't been saved" in mock_toast.call_args.args[0]
 
-    def test_enabled_but_never_saved_shows_warning_toast(self, config, qapp):  # noqa: ARG001
+    def test_enabled_but_never_saved_shows_warning_toast(self, config, qapp):
         controller = _controller(config, has_saved_once=lambda: False)
         controller.set_enabled(True)
 
@@ -96,7 +96,7 @@ class TestTick:
         _, kwargs = mock_toast.call_args
         assert kwargs["icon"] == "⚠️"
 
-    def test_save_failure_shows_warning_toast_not_info(self, config, qapp):  # noqa: ARG001
+    def test_save_failure_shows_warning_toast_not_info(self, config, qapp):
         def save(on_done):
             on_done(False)
 
@@ -109,7 +109,7 @@ class TestTick:
         _, kwargs = mock_toast.call_args
         assert kwargs["icon"] == "⚠️"
 
-    def test_save_raising_is_treated_as_a_failed_autosave(self, config, qapp):  # noqa: ARG001
+    def test_save_raising_is_treated_as_a_failed_autosave(self, config, qapp):
         def save(on_done):
             raise RuntimeError("boom")
 
@@ -124,7 +124,7 @@ class TestTick:
 
 
 class TestLifecycle:
-    def test_start_and_stop_toggle_the_timer(self, config, qapp):  # noqa: ARG001
+    def test_start_and_stop_toggle_the_timer(self, config, qapp):
         controller = _controller(config)
         assert controller._timer.isActive() is False
 
@@ -134,14 +134,14 @@ class TestLifecycle:
         controller.stop()
         assert controller._timer.isActive() is False
 
-    def test_start_is_idempotent(self, config, qapp):  # noqa: ARG001
+    def test_start_is_idempotent(self, config, qapp):
         controller = _controller(config)
         controller.start()
         controller.start()
 
         assert controller._timer.isActive() is True
 
-    def test_notify_saved_restarts_an_active_timer(self, config, qapp):  # noqa: ARG001
+    def test_notify_saved_restarts_an_active_timer(self, config, qapp):
         controller = _controller(config, interval_ms=100)
         controller.start()
 
@@ -150,7 +150,7 @@ class TestLifecycle:
         assert controller._timer.isActive() is True
         assert controller._timer.remainingTime() > 0
 
-    def test_notify_saved_is_a_noop_when_not_running(self, config, qapp):  # noqa: ARG001
+    def test_notify_saved_is_a_noop_when_not_running(self, config, qapp):
         controller = _controller(config)
         controller.notify_saved()  # must not raise or start the timer
 
@@ -173,7 +173,7 @@ class TestNothingToSave:
             has_unsaved_changes=lambda: dirty,
         )
 
-    def test_clean_workspace_neither_saves_nor_nags(self, config, qapp):  # noqa: ARG002
+    def test_clean_workspace_neither_saves_nor_nags(self, config, qapp):
         saves: list = []
         controller = self._make(config, dirty=False, saves=saves)
         controller.set_enabled(True)
@@ -182,7 +182,7 @@ class TestNothingToSave:
         assert saves == []
         toast.assert_not_called()
 
-    def test_dirty_workspace_still_autosaves(self, config, qapp):  # noqa: ARG002
+    def test_dirty_workspace_still_autosaves(self, config, qapp):
         saves: list = []
         controller = self._make(config, dirty=True, saves=saves)
         controller.set_enabled(True)

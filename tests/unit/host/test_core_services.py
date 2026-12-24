@@ -38,7 +38,7 @@ def test_unregistered_method_raises_on_client(client):
 
 
 def test_handler_exception_surfaces_as_client_error(server, client):
-    def _boom(kwargs):  # noqa: ARG001
+    def _boom(kwargs):
         raise ValueError("core-side failure")
 
     server.register("boom", _boom)
@@ -48,7 +48,7 @@ def test_handler_exception_surfaces_as_client_error(server, client):
 
 
 def test_unregister_removes_method(server, client):
-    server.register("temp", lambda kwargs: "ok")  # noqa: ARG005
+    server.register("temp", lambda kwargs: "ok")
     assert client.call("temp") == "ok"
 
     server.unregister("temp")
@@ -87,7 +87,7 @@ def test_token_is_auto_generated_and_nonempty():
 
 
 def test_explicit_token_is_honored():
-    srv = CoreServicesServer(token="my-fixed-token")  # noqa: S106
+    srv = CoreServicesServer(token="my-fixed-token")
     assert srv.token == "my-fixed-token"
 
 
@@ -101,7 +101,7 @@ def test_request_without_auth_header_is_rejected(server):
 
 def test_request_with_wrong_token_is_rejected(server):
     server.register("echo", lambda kwargs: kwargs)
-    client = CoreServicesClient(server.port, token="wrong-token")  # noqa: S106
+    client = CoreServicesClient(server.port, token="wrong-token")
 
     with pytest.raises(RuntimeError, match="Unauthorized"):
         client.call("echo")

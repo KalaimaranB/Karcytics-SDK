@@ -120,7 +120,7 @@ def make_widget():
         widget.shutdown()
 
 
-def test_widget_starts_in_spawning_state(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_starts_in_spawning_state(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_spawning", fast_worker_script)
     widget = make_widget(daemon)
 
@@ -130,7 +130,7 @@ def test_widget_starts_in_spawning_state(qapp, fast_worker_script, make_widget):
     PluginUIDaemon.stop_instance("status_widget_spawning")
 
 
-def test_widget_transitions_to_running_on_ready(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_transitions_to_running_on_ready(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_running", fast_worker_script)
     widget = make_widget(daemon)
 
@@ -139,7 +139,7 @@ def test_widget_transitions_to_running_on_ready(qapp, fast_worker_script, make_w
     PluginUIDaemon.stop_instance("status_widget_running")
 
 
-def test_widget_bring_to_front_calls_focus(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_bring_to_front_calls_focus(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_focus", fast_worker_script)
     widget = make_widget(daemon)
     assert _pump_until(lambda: widget.state == ModuleStatusWidget.STATE_RUNNING)
@@ -153,7 +153,7 @@ def test_widget_bring_to_front_calls_focus(qapp, fast_worker_script, make_widget
     PluginUIDaemon.stop_instance("status_widget_focus")
 
 
-def test_widget_transitions_to_crashed_on_unexpected_exit(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_transitions_to_crashed_on_unexpected_exit(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_crash", fast_worker_script)
     widget = make_widget(daemon)
     assert _pump_until(lambda: widget.state == ModuleStatusWidget.STATE_RUNNING)
@@ -166,7 +166,7 @@ def test_widget_transitions_to_crashed_on_unexpected_exit(qapp, fast_worker_scri
     PluginUIDaemon.stop_instance("status_widget_crash")
 
 
-def test_widget_transitions_to_closed_on_native_window_close(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_transitions_to_closed_on_native_window_close(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_native_close", fast_worker_script)
     widget = make_widget(daemon)
     assert _pump_until(lambda: widget.state == ModuleStatusWidget.STATE_RUNNING)
@@ -178,7 +178,7 @@ def test_widget_transitions_to_closed_on_native_window_close(qapp, fast_worker_s
     PluginUIDaemon.stop_instance("status_widget_native_close")
 
 
-def test_widget_cancel_during_spawn_terminates_process_and_sets_closed(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+def test_widget_cancel_during_spawn_terminates_process_and_sets_closed(qapp, slow_worker_script, make_widget):
     daemon = _make_daemon("status_widget_cancel", slow_worker_script)
     widget = make_widget(daemon)
     assert widget.state == ModuleStatusWidget.STATE_SPAWNING
@@ -197,7 +197,7 @@ def test_widget_cancel_during_spawn_terminates_process_and_sets_closed(qapp, slo
     PluginUIDaemon.stop_instance("status_widget_cancel")
 
 
-def test_cancel_button_ignores_the_click_that_opened_the_module(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+def test_cancel_button_ignores_the_click_that_opened_the_module(qapp, slow_worker_script, make_widget):
     """The second click of a double-click lands on the Cancel button the moment the
     overlay appears; it mustn't cancel the start it just triggered. A later click does.
     """
@@ -215,7 +215,7 @@ def test_cancel_button_ignores_the_click_that_opened_the_module(qapp, slow_worke
     PluginUIDaemon.stop_instance("status_widget_cancel_grace")
 
 
-def test_widget_reopen_after_cancel_reaches_running(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_widget_reopen_after_cancel_reaches_running(qapp, fast_worker_script, make_widget):
     """The generation guard must invalidate a superseded start attempt
     without blocking a *later*, successful one from landing normally.
     """
@@ -231,7 +231,7 @@ def test_widget_reopen_after_cancel_reaches_running(qapp, fast_worker_script, ma
     PluginUIDaemon.stop_instance("status_widget_reopen")
 
 
-def test_shutdown_terminates_the_daemon_synchronously(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_shutdown_terminates_the_daemon_synchronously(qapp, fast_worker_script, make_widget):
     """Unlike cancel(), shutdown() must not need a pumped event loop to take
     effect — it's called from WorkspaceWindow.closeEvent() as the whole app
     is exiting, where nothing is left to pump _SerialWorker's queued call.
@@ -245,7 +245,7 @@ def test_shutdown_terminates_the_daemon_synchronously(qapp, fast_worker_script, 
     assert daemon._proc is None or daemon._proc.poll() is not None
 
 
-def test_push_theme_forwards_colors_once_running(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_push_theme_forwards_colors_once_running(qapp, fast_worker_script, make_widget):
     """Regression test: push_theme() must go through daemon.call(), not
     daemon.send_event() — the worker's RequestDispatcher only understands
     {"method": ..., "kwargs": ...} request frames (see
@@ -268,7 +268,7 @@ def test_push_theme_forwards_colors_once_running(qapp, fast_worker_script, make_
     PluginUIDaemon.stop_instance("status_widget_theme")
 
 
-def test_push_theme_carries_the_theme_name(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_push_theme_carries_the_theme_name(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_theme_name", fast_worker_script)
     widget = make_widget(daemon)
     assert _pump_until(lambda: widget.state == ModuleStatusWidget.STATE_RUNNING)
@@ -285,7 +285,7 @@ def test_push_theme_carries_the_theme_name(qapp, fast_worker_script, make_widget
     PluginUIDaemon.stop_instance("status_widget_theme_name")
 
 
-def test_push_theme_is_a_noop_before_running(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+def test_push_theme_is_a_noop_before_running(qapp, slow_worker_script, make_widget):
     daemon = _make_daemon("status_widget_theme_early", slow_worker_script)
     widget = make_widget(daemon)
     assert widget.state == ModuleStatusWidget.STATE_SPAWNING
@@ -312,7 +312,7 @@ def test_push_theme_is_a_noop_before_running(qapp, slow_worker_script, make_widg
 # code path in plugin_loader.py.
 
 
-def test_panel_ready_fires_for_a_listener_connected_after_construction(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_panel_ready_fires_for_a_listener_connected_after_construction(qapp, fast_worker_script, make_widget):
     """plugin_loader.py always connects panel_ready *after* the panel is
     already fully constructed (construct panel, then wire signals) — so
     panel_ready must not be emitted synchronously inside __init__, or every
@@ -329,7 +329,7 @@ def test_panel_ready_fires_for_a_listener_connected_after_construction(qapp, fas
     PluginUIDaemon.stop_instance("status_widget_panel_ready_late_connect")
 
 
-def test_begin_async_init_is_a_safe_noop(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_begin_async_init_is_a_safe_noop(qapp, fast_worker_script, make_widget):
     """The real daemon spawn already began in __init__ (this widget has no
     "not yet started" state to enter) — begin_async_init() only needs to
     exist and not raise or double-spawn anything, satisfying the interface
@@ -344,7 +344,7 @@ def test_begin_async_init_is_a_safe_noop(qapp, fast_worker_script, make_widget):
     PluginUIDaemon.stop_instance("status_widget_begin_async_init")
 
 
-def test_data_ready_fires_once_on_first_running_transition(qapp, fast_worker_script, make_widget):  # noqa: ARG001
+def test_data_ready_fires_once_on_first_running_transition(qapp, fast_worker_script, make_widget):
     daemon = _make_daemon("status_widget_data_ready_running", fast_worker_script)
     widget = make_widget(daemon)
 
@@ -358,7 +358,7 @@ def test_data_ready_fires_once_on_first_running_transition(qapp, fast_worker_scr
     PluginUIDaemon.stop_instance("status_widget_data_ready_running")
 
 
-def test_data_ready_fires_on_spawn_failure_so_loader_does_not_hang(qapp, tmp_path, make_widget):  # noqa: ARG001
+def test_data_ready_fires_on_spawn_failure_so_loader_does_not_hang(qapp, tmp_path, make_widget):
     """If the daemon never starts, plugin_loader.py's ready-gate must not
     wait forever behind the loading overlay — data_ready has to fire on
     Crashed too, not only on a successful Running transition.
@@ -379,7 +379,7 @@ def test_data_ready_fires_on_spawn_failure_so_loader_does_not_hang(qapp, tmp_pat
     PluginUIDaemon.stop_instance("status_widget_data_ready_crash")
 
 
-def test_widget_cancel_aborts_a_slow_start_without_waiting(qapp, slow_worker_script, make_widget):  # noqa: ARG001
+def test_widget_cancel_aborts_a_slow_start_without_waiting(qapp, slow_worker_script, make_widget):
     """Cancel must not have to sit out a start that is still waiting for its
     window: the widget calls `abort_start()` directly rather than only
     queueing a shutdown behind the busy start.

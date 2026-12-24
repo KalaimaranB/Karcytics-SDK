@@ -189,7 +189,7 @@ class AcademyManager:
         return self.courses_by_module.get(module_id, [])
 
     def start_course(self, course_id: str) -> None:
-        """Requests to start a course. The UI/Plugin must handle project setup and call confirmed."""  # noqa: E501
+        """Requests to start a course. The UI/Plugin must handle project setup and call confirmed."""
         self._event_bus.emit(ACADEMY_COURSE_PREPARE_PROJECT, course_id)
 
     def start_course_confirmed(self, course_id: str) -> bool:

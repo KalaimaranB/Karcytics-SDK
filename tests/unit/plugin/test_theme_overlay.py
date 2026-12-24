@@ -8,7 +8,7 @@ from karcytics_sdk.plugin.theme_overlay import TEXT, ThemeChangeOverlay, covered
 class _ShownWindow(QWidget):
     """Reports itself visible without being shown (SDK tests never show widgets)."""
 
-    def isVisible(self) -> bool:  # noqa: N802 - Qt override
+    def isVisible(self) -> bool:
         return True
 
 

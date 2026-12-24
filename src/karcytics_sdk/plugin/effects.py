@@ -1,4 +1,4 @@
-from PySide6.QtGui import QColor  # noqa: D100
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QGraphicsItem, QWidget
 
 

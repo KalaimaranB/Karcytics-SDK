@@ -444,7 +444,7 @@ def _course_order(ctx: Ctx) -> list[str]:
     return []
 
 
-def export(root: Path, module_id: str = "", repo_root: Path | None = None) -> dict[str, Any]:  # noqa: C901, PLR0912 - assembles every course in one pass
+def export(root: Path, module_id: str = "", repo_root: Path | None = None) -> dict[str, Any]:  # noqa: C901 - assembles every course in one pass
     ctx = load(root, repo_root)
     runtime, unplaced = _runtime_texts(ctx)
     courses = []

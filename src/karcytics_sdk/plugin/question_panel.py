@@ -77,7 +77,7 @@ class _ChoiceRow(QFrame):
         theme_manager.apply_style(self, _ROW_QSS)
         _claim_wrapped_height(self.label, width - 20 - 8 - indicator.sizeHint().width())
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if self.indicator.isEnabled():
             # A radio button's toggle() is a no-op when already checked;
             # click() matches what clicking the indicator itself does.

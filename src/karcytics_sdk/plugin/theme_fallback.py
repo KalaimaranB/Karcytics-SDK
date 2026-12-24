@@ -169,31 +169,31 @@ class _Fonts:
     FAMILY_HEADINGS = "Inter, sans-serif"
 
     @property
-    def H1(self):  # noqa: N802
+    def H1(self):
         from PySide6.QtGui import QFont
 
         return QFont(self.FAMILY_HEADINGS, self.SIZE_XLARGE, QFont.Weight.Bold)
 
     @property
-    def H2(self):  # noqa: N802
+    def H2(self):
         from PySide6.QtGui import QFont
 
         return QFont(self.FAMILY_HEADINGS, self.SIZE_LARGE, QFont.Weight.Bold)
 
     @property
-    def H3(self):  # noqa: N802
+    def H3(self):
         from PySide6.QtGui import QFont
 
         return QFont(self.FAMILY_HEADINGS, self.SIZE_NORMAL, QFont.Weight.Bold)
 
     @property
-    def BODY(self):  # noqa: N802
+    def BODY(self):
         from PySide6.QtGui import QFont
 
         return QFont(self.FAMILY_UI, self.SIZE_NORMAL)
 
     @property
-    def CAPTION(self):  # noqa: N802
+    def CAPTION(self):
         from PySide6.QtGui import QFont
 
         return QFont(self.FAMILY_UI, self.SIZE_SMALL)

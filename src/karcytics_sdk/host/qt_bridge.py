@@ -52,7 +52,7 @@ class QtThreadBridge(QObject):
     def _on_call_requested(self, request: _CallRequest) -> None:
         try:
             result = request.fn()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             request.result_queue.put(("error", exc))
         else:
             request.result_queue.put(("ok", result))

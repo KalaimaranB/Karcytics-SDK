@@ -216,7 +216,7 @@ class TestOverlay:
         overlay, _ = overlay_for(tmp_path, dead_cells())
         panel = overlay.question_panel
         assert panel is not None
-        assert len(panel.rows) == 3  # noqa: PLR2004
+        assert len(panel.rows) == 3
         assert overlay.btn_next.isHidden()
         assert footer_button(overlay).text() == "Check answer"
 
@@ -245,7 +245,7 @@ class TestOverlay:
         assert footer_button(overlay).text() == "Continue →"
         footer_button(overlay).click()
         assert manager.current_step.id == "after"
-        assert manager.answers["c"]["c1_dead_peak"]["attempts"] == 3  # noqa: PLR2004
+        assert manager.answers["c"]["c1_dead_peak"]["attempts"] == 3
 
     def test_select_all_with_a_missing_answer_is_wrong(self, tmp_path):
         overlay, manager = overlay_for(tmp_path, select_all())

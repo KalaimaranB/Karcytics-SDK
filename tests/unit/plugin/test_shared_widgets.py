@@ -7,11 +7,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from matplotlib.colors import to_hex  # noqa: E402 - after selecting the headless backend
-from matplotlib.figure import Figure  # noqa: E402 - after selecting the headless backend
-from PySide6.QtWidgets import QMessageBox, QWidget  # noqa: E402 - grouped with the other GUI imports
+from matplotlib.colors import to_hex
+from matplotlib.figure import Figure
+from PySide6.QtWidgets import QMessageBox, QWidget
 
-from karcytics_sdk.plugin import (  # noqa: E402 - see above
+from karcytics_sdk.plugin import (
     AxesColors,
     BioComboBox,
     BioListWidget,

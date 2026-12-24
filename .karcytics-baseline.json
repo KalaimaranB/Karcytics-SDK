@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "files": {
+    "examples/background_task/src/__init__.py": {
+      "KS360": 1
+    },
+    "examples/hello_world/src/__init__.py": {
+      "KS360": 1
+    },
+    "examples/themed_wizard/src/__init__.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/academy/export.py": {
+      "KS310": 3,
+      "KS320": 1
+    },
+    "src/karcytics_sdk/cli/commands/diagnostics.py": {
+      "KS360": 15
+    },
+    "src/karcytics_sdk/cli/commands/migrate.py": {
+      "KS302:migrate_plugin": 101,
+      "KS310": 1
+    },
+    "src/karcytics_sdk/cli/commands/scaffold.py": {
+      "KS302:bootstrap_plugin": 372,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/cli/commands/security.py": {
+      "KS342": 1,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/contrib/image_utils.py": {
+      "KS300": 693,
+      "KS302:auto_detect_inversion": 89,
+      "KS302:calculate_band_crop_region": 149,
+      "KS310": 22,
+      "KS360": 3
+    },
+    "src/karcytics_sdk/contrib/imaging.py": {
+      "KS310": 1,
+      "KS360": 4
+    },
+    "src/karcytics_sdk/evaluator/design_rules.py": {
+      "KS300": 705,
+      "KS320": 1
+    },
+    "src/karcytics_sdk/evaluator/functional_rules.py": {
+      "KS320": 1
+    },
+    "src/karcytics_sdk/evaluator/repo.py": {
+      "KS342": 2
+    },
+    "src/karcytics_sdk/evaluator/source.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/evaluator/test_rules.py": {
+      "KS320": 1
+    },
+    "src/karcytics_sdk/host/__init__.py": {
+      "KS360": 2
+    },
+    "src/karcytics_sdk/host/ai.py": {
+      "KS302:AIAssistant._gather_context": 86,
+      "KS302:AIAssistant.ask_question": 113,
+      "KS310": 9,
+      "KS360": 4
+    },
+    "src/karcytics_sdk/host/core_services.py": {
+      "KS302:CoreServicesServer.start": 81,
+      "KS342": 2
+    },
+    "src/karcytics_sdk/host/module_status_widget.py": {
+      "KS302:ModuleStatusWidget._build_ui": 86
+    },
+    "src/karcytics_sdk/host/sign_plugin.py": {
+      "KS300": 635,
+      "KS302:PluginSigner.sign_plugin": 105,
+      "KS310": 3,
+      "KS320": 1,
+      "KS360": 2
+    },
+    "src/karcytics_sdk/host/trust_manager.py": {
+      "KS302:TrustManager._check_integrity": 107,
+      "KS302:TrustManager._verify_signatures": 145,
+      "KS310": 3,
+      "KS320": 1,
+      "KS342": 1,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/host/trust_overrides.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/academy.py": {
+      "KS300": 710,
+      "KS301:AcademyManager": 44
+    },
+    "src/karcytics_sdk/plugin/academy_driver.py": {
+      "KS300": 793,
+      "KS310": 2,
+      "KS342": 11,
+      "KS360": 5
+    },
+    "src/karcytics_sdk/plugin/academy_window.py": {
+      "KS302:AcademyCatalogWindow.__init__": 85,
+      "KS302:AcademyCatalogWindow._create_course_card": 174
+    },
+    "src/karcytics_sdk/plugin/agent.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/base.py": {
+      "KS300": 671,
+      "KS301:PluginBase": 36,
+      "KS342": 1,
+      "KS343": 6,
+      "KS360": 12
+    },
+    "src/karcytics_sdk/plugin/components.py": {
+      "KS300": 1121,
+      "KS302:apply_global_sdk_styles": 91,
+      "KS310": 2,
+      "KS360": 13
+    },
+    "src/karcytics_sdk/plugin/course_complete_overlay.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/plugin/cyto_character.py": {
+      "KS302:CytoWidget.animate": 123,
+      "KS302:CytoWidget.build_character": 93
+    },
+    "src/karcytics_sdk/plugin/cyto_costumes.py": {
+      "KS300": 988,
+      "KS302:AvatarAangCostume.attach": 86,
+      "KS302:FamilyGuyCostume.attach": 90,
+      "KS302:MandalorianCostume.attach": 117,
+      "KS302:SubcavernCostume.attach": 106,
+      "KS302:TriStateCostume.attach": 91,
+      "KS310": 9
+    },
+    "src/karcytics_sdk/plugin/daemon.py": {
+      "KS300": 1212,
+      "KS310": 2,
+      "KS321": 4,
+      "KS343": 1,
+      "KS360": 2
+    },
+    "src/karcytics_sdk/plugin/dialogs.py": {
+      "KS310": 2,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/draggable.py": {
+      "KS310": 12
+    },
+    "src/karcytics_sdk/plugin/events.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/galactic_loader.py": {
+      "KS310": 2
+    },
+    "src/karcytics_sdk/plugin/hidden_start.py": {
+      "KS310": 1,
+      "KS360": 2
+    },
+    "src/karcytics_sdk/plugin/image_view.py": {
+      "KS301:ImageView": 37,
+      "KS310": 2
+    },
+    "src/karcytics_sdk/plugin/io.py": {
+      "KS343": 1
+    },
+    "src/karcytics_sdk/plugin/logging.py": {
+      "KS310": 3,
+      "KS342": 4
+    },
+    "src/karcytics_sdk/plugin/manifest.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/plugin/menu_builder.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/plugin/rendering/__init__.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/rendering/axes.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/rendering/graphics_scene.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/plugin/rendering/mpl_canvas.py": {
+      "KS360": 2
+    },
+    "src/karcytics_sdk/plugin/runtime_services.py": {
+      "KS310": 2,
+      "KS360": 2
+    },
+    "src/karcytics_sdk/plugin/signals.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/tasks.py": {
+      "KS342": 2,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/theme_fallback.py": {
+      "KS360": 6
+    },
+    "src/karcytics_sdk/plugin/toast.py": {
+      "KS302:ToastManager.show": 109,
+      "KS342": 1,
+      "KS360": 1
+    },
+    "src/karcytics_sdk/plugin/tutorial_models.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/plugin/tutorial_overlay.py": {
+      "KS300": 1621,
+      "KS301:TutorialOverlay": 54,
+      "KS302:TutorialOverlay._build_bubble": 223,
+      "KS302:TutorialOverlay._reposition_cyto_and_bubble": 128,
+      "KS302:TutorialOverlay.render_step": 147,
+      "KS310": 4,
+      "KS342": 1,
+      "KS343": 15,
+      "KS360": 4
+    },
+    "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
+      "KS300": 1308,
+      "KS302:run": 513,
+      "KS310": 12,
+      "KS342": 15,
+      "KS343": 1,
+      "KS360": 28
+    },
+    "src/karcytics_sdk/plugin/update_check.py": {
+      "KS360": 6
+    },
+    "src/karcytics_sdk/plugin/wizard.py": {
+      "KS342": 1
+    },
+    "src/karcytics_sdk/sdk_cli.py": {
+      "KS360": 12
+    },
+    "src/karcytics_sdk/security/entitlement.py": {
+      "KS310": 1
+    },
+    "src/karcytics_sdk/testing/contract.py": {
+      "KS360": 1
+    },
+    "src/karcytics_sdk/testing/ui_daemon.py": {
+      "KS360": 2
+    },
+    "tests/test_namespaces.py": {
+      "KS371": 2
+    },
+    "tests/test_plugin_ribbon.py": {
+      "KS370": 1
+    },
+    "tests/test_plugin_ui.py": {
+      "KS371": 2
+    },
+    "tests/test_testing_contract.py": {
+      "KS370": 1
+    },
+    "tests/test_theme_fallback.py": {
+      "KS370": 1
+    },
+    "tests/unit/plugin/rendering/test_graphics_scene.py": {
+      "KS370": 1
+    },
+    "tests/unit/plugin/rendering/test_lock.py": {
+      "KS371": 1
+    },
+    "tests/unit/plugin/rendering/test_mpl_canvas.py": {
+      "KS370": 2
+    },
+    "tests/unit/plugin/test_runtime_services.py": {
+      "KS370": 1,
+      "KS371": 4
+    },
+    "tests/unit/plugin/test_ui_daemon_runtime_icon.py": {
+      "KS370": 2
+    }
+  }
+}

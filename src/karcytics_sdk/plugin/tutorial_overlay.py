@@ -86,15 +86,15 @@ class _DraggableBubble(QWidget, DraggableMixin):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._init_draggable()
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if not self._handle_drag_press(event):
             super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         if not self._handle_drag_move(event):
             super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+    def mouseReleaseEvent(self, event) -> None:
         if not self._handle_drag_release(event):
             super().mouseReleaseEvent(event)
 
@@ -196,7 +196,7 @@ class TutorialOverlay(QWidget):
         else:
             self.hide()
 
-    def _cleanup(self, *args) -> None:  # noqa: ARG002
+    def _cleanup(self, *args) -> None:
         """Unsubscribe from event bus when the C++ object is deleted."""
         self._event_bus.unsubscribe(ACADEMY_STEP_CHANGED, self._render_step_cb)
         self._event_bus.unsubscribe(ACADEMY_SUBTASK_COMPLETED, self._on_subtask_cb)
@@ -290,10 +290,10 @@ class TutorialOverlay(QWidget):
             self.btn_close,
             "color: {FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;",
         )
-        self.btn_close.enterEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore # noqa: ARG005
+        self.btn_close.enterEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore
             f"color: {Colors.FG_PRIMARY}; border: none; font-size: 16px; font-weight: bold;"
         )
-        self.btn_close.leaveEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore # noqa: ARG005
+        self.btn_close.leaveEvent = lambda e: self.btn_close.setStyleSheet(  # type: ignore
             f"color: {Colors.FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;"
         )
         self.btn_close.clicked.connect(self._prompt_close)
@@ -1092,7 +1092,7 @@ class TutorialOverlay(QWidget):
 
     # ── Painting & masking ────────────────────────────────────────────────────
 
-    def paintEvent(self, event) -> None:  # noqa: N802, ARG002
+    def paintEvent(self, event) -> None:
         """Paints the dimmed overlay and spotlight borders around target regions."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1146,7 +1146,7 @@ class TutorialOverlay(QWidget):
 
         painter.end()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._update_mask()
         self._center_completion_container()

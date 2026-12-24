@@ -214,7 +214,7 @@ class AcademyCatalogWindow(QDialog):
             p.update(w, h)
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: ARG002, N802
+    def paintEvent(self, event) -> None:
         """Render the dialog background with connected, colored particles."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

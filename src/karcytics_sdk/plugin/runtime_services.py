@@ -244,7 +244,7 @@ class RemoteEventBus:
             return
         try:
             client.call("event.subscribe", topic=topic, plugin_id=os.environ.get("KARCYTICS_PLUGIN_ID", "unknown"))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning(
                 "Failed to subscribe to Hub event topic.",
                 extra={"log_event": "event_subscribe_failed", "topic": topic, "error": str(exc)},
@@ -265,7 +265,7 @@ class RemoteEventBus:
             return
         try:
             client.call("event.unsubscribe", topic=topic, plugin_id=os.environ.get("KARCYTICS_PLUGIN_ID", "unknown"))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning(
                 "Failed to unsubscribe from Hub event topic.",
                 extra={"log_event": "event_unsubscribe_failed", "topic": topic, "error": str(exc)},
@@ -279,7 +279,7 @@ class RemoteEventBus:
         for callback in list(self._subscribers.get(topic, ())):
             try:
                 callback(payload)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception(
                     "Event subscriber raised.",
                     extra={"log_event": "event_dispatch_handler_failed", "topic": topic},
