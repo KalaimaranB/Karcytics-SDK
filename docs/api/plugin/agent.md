@@ -99,7 +99,7 @@ The Hub sends two requests over the module's stdio control pipe:
 
 | Request | Arguments | Answer |
 |---|---|---|
-| `agent_actions` | `{"policy"?: {...}}` | `{"protocol": 2, "ready": bool, "actions": [{"name", "description", "input_schema", "group", "kind", "sends", "mutates", "title"?, "confirm"?}], "groups": [{"id", "title", "description", "default"}]}`, leaving out what the policy refuses |
+| `agent_actions` | `{"policy"?: {...}}` or `{"all": true}` (every action, unfiltered: the Hub applies the policy itself) | `{"protocol": 2, "ready": bool, "actions": [{"name", "description", "input_schema", "group", "kind", "sends", "mutates", "title"?, "confirm"?}], "groups": [{"id", "title", "description", "default"}]}`, leaving out what the policy refuses |
 | `agent_run` | `{"name": str, "arguments": dict, "policy"?: {...}}` | `{"content": [{"type": "text", "text"} \| {"type": "image", "data": base64, "mimeType"}], "isError": bool}` |
 
 Without a `policy` (an older Hub), the defaults apply: full access, everything shared except event values, asking only for `confirm` actions. A protocol 1 Hub reads `mutates` and ignores the rest. A module on an older SDK answers both with `{"error": "Unknown method ..."}`, which the Hub reads as "no actions". `ready` is false while a module built with a factory is still creating its panel.

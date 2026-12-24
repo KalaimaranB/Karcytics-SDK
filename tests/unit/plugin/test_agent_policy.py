@@ -253,3 +253,9 @@ def test_the_bar_answers_allow_deny_and_timeout(qtbot):
 def test_from_qimage_still_encodes_for_pictures():
     image = QImage(4, 4, QImage.Format.Format_RGB32)
     assert AgentImage.from_qimage(image).data.startswith(b"\x89PNG")
+
+
+def test_the_hub_can_ask_for_every_action_unfiltered():
+    actions, _ = _flow_like()
+    listed = AgentEndpoint(actions).handle_list({"all": True, "policy": {"access": "read"}})
+    assert {"add_gate", "get_events", "export_statistics"} <= set(_names(listed["actions"]))

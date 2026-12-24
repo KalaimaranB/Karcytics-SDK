@@ -540,7 +540,8 @@ class AgentEndpoint:
     def handle_list(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         if self._actions is None:
             return {"protocol": PROTOCOL_VERSION, "ready": self._ready, "actions": [], "groups": []}
-        policy = AgentPolicy.from_wire(kwargs.get("policy"))
+        # The Hub asks for everything ("all") so it can apply the policy itself and draw the settings page.
+        policy = None if kwargs.get("all") else AgentPolicy.from_wire(kwargs.get("policy"))
         return {
             "protocol": PROTOCOL_VERSION,
             "ready": self._ready,
