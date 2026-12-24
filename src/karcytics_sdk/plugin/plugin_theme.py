@@ -258,6 +258,10 @@ class _ThemeManagerProxy(QObject):
             sys.modules["karcytics.ui.theme"].theme_manager.theme_changed.connect(slot)
         self.theme_changed.connect(slot)
 
+    def connect(self, slot: Any) -> None:  # type: ignore[override]  # pre-3.4.0 name; released plugins call it
+        """The name ``subscribe`` had before 3.4.0, kept for plugins built against it."""
+        self.subscribe(slot)
+
     def set_theme(self, theme_name: str):
         DynamicColors.set_theme(theme_name)
         self._local_theme_name = theme_name

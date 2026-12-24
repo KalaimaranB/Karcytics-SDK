@@ -123,3 +123,12 @@ def test_the_old_module_name_still_works():
 
     assert theme_fallback.Colors is plugin_theme.Colors
     assert theme_fallback.theme_manager is plugin_theme.theme_manager
+
+
+def test_connect_still_subscribes_for_plugins_built_before_3_4(qapp):
+    from karcytics_sdk.plugin.plugin_theme import theme_manager
+
+    seen: list[object] = []
+    theme_manager.connect(lambda *args: seen.append(args))
+    theme_manager.theme_changed.emit()
+    assert seen
