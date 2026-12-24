@@ -1217,7 +1217,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
         # table, `panel_data_ready`.
         panel.data_ready.connect(lambda: send_event("panel_data_ready", {}))
 
-    agent_endpoint.attach(panel)
+    agent_endpoint.attach(panel, window)
     _wire_academy_menu(window, panel, logger)
     _wire_undo_menu(window, panel, logger)
     window._close_guard = panel

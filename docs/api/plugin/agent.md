@@ -40,10 +40,54 @@ def build_agent_actions(panel):
 run_ui_daemon(build_panel, agent_actions=build_agent_actions, plugin_id="my_module")
 ```
 
+## Groups, kinds and what an action sends
+
+Every action belongs to a **group**, has a **kind**, and says what data its results may carry. The user's choices (Preferences → AI Assistants) arrive as an `AgentPolicy` with every request. The SDK refuses what the policy forbids before your handler runs, so a module only has to declare these honestly.
+
+```python
+from karcytics_sdk.plugin.agent_policy import CHANGE, NAMES, ON_REQUEST, SUMMARIES, VIEW
+
+actions = AgentActions(guide="Plot a population first, then gate on that plot's pixels or data values.")
+actions.group("gating", "Gating", "Draw, edit and remove gates.")
+actions.group("samples", "Samples", "Keywords, groups and roles.", default=ON_REQUEST)
+
+@actions.action(kind=VIEW, sends=[NAMES])
+def show_plot(sample, population): ...
+
+@actions.action(
+    group="gating",
+    kind=CHANGE,
+    sends=[NAMES, SUMMARIES],
+    confirm=lambda population: f"Delete {population} and everything gated inside it?",
+)
+def delete_population(ctx, population): ...
+```
+
+| | Values | Meaning |
+|---|---|---|
+| group default | `direct`, `on_request`, `off` | In the assistant's tool list; listed only when it asks for the group; not offered. The user can change each. `core` is declared for you. |
+| `kind` | `read`, `view`, `change`, `compute`, `export` | `read` and `view` are allowed with read-only access (`view` changes only what the window shows). `export` also needs "May save files". `mutates=True` still works and means `change`. |
+| `sends` | `names`, `summaries`, `pictures`, `events` | An action that sends a kind the user doesn't share is not offered. Pictures never block an action: they are dropped from the result, and the handler should skip rendering them (`ctx.policy.pictures`). |
+| `confirm` | `True` or a function of the arguments returning the question | Asks the user in the module's window first (by default only for these; the user can ask for every change, or never). Deny, a timeout (60 s) or no window means the call is refused. |
+
+`AgentActions(guide=...)` adds a `guide` action: one short paragraph per group on when to use which tool, so the descriptions themselves can stay one or two sentences.
+
+### The context
+
+A handler whose first parameter is `ctx` receives an `AgentContext`:
+
+- `ctx.policy`: the `AgentPolicy` for this call (`hide_sample_names`, `keywords`/`filter_keywords()`, `pictures`, `events`, `max_events`, `max_event_channels`, …).
+- `ctx.sample_name(real)` and `ctx.real_sample(given)`: when the user hides sample names, samples are `S1`, `S2`… to the assistant, numbered once per module process. Call these unconditionally; with names shown they return what they're given. `ctx.aliases.redact(text)` replaces real names inside free text. Pictures that show sample names must be drawn with the aliases.
+- `ctx.confirm(question)`: ask in the window from inside a handler, when the question depends on what the handler finds.
+
+### Testing
+
+`actions.run(name, arguments, policy=AgentPolicy(...), confirmer=lambda question: True)` runs an action exactly as a call from the Hub would, under any policy, with your own answer to "may it?".
+
 ## Rules
 
 - **Handlers run on the module's GUI thread**, so they may use widgets directly. Keep them quick.
-- **Changes go through the module's normal functions** (the ones its buttons call), so they appear on screen and in undo history. Mark such an action `mutates=True`: the Hub hides it when the user only allows the assistant to read.
+- **Changes go through the module's normal functions** (the ones its buttons call), so they appear on screen and in undo history. Give such an action `kind=CHANGE` (or `mutates=True`): it is refused when the user only allows reading.
 - **Descriptions are for the assistant.** Say what the action returns, what the units are, and when to use it instead of another action.
 - **Errors the assistant can fix** are an `AgentActionError` with a plain message. Any other exception is reported as a failure and logged.
 - **Results:** a string, a JSON-serialisable value (numpy values are converted), an `AgentImage`, or an `AgentResult` with several of these. `None` reads as "Done.".
@@ -55,9 +99,13 @@ The Hub sends two requests over the module's stdio control pipe:
 
 | Request | Arguments | Answer |
 |---|---|---|
-| `agent_actions` | none | `{"protocol": 1, "ready": bool, "actions": [{"name", "description", "input_schema", "mutates", "title"?}]}` |
-| `agent_run` | `{"name": str, "arguments": dict}` | `{"content": [{"type": "text", "text"} \| {"type": "image", "data": base64, "mimeType"}], "isError": bool}` |
+| `agent_actions` | `{"policy"?: {...}}` | `{"protocol": 2, "ready": bool, "actions": [{"name", "description", "input_schema", "group", "kind", "sends", "mutates", "title"?, "confirm"?}], "groups": [{"id", "title", "description", "default"}]}`, leaving out what the policy refuses |
+| `agent_run` | `{"name": str, "arguments": dict, "policy"?: {...}}` | `{"content": [{"type": "text", "text"} \| {"type": "image", "data": base64, "mimeType"}], "isError": bool}` |
 
-A module on an older SDK answers both with `{"error": "Unknown method ..."}`, which the Hub reads as "no actions". `ready` is false while a module built with a factory is still creating its panel.
+Without a `policy` (an older Hub), the defaults apply: full access, everything shared except event values, asking only for `confirm` actions. A protocol 1 Hub reads `mutates` and ignores the rest. A module on an older SDK answers both with `{"error": "Unknown method ..."}`, which the Hub reads as "no actions". `ready` is false while a module built with a factory is still creating its panel.
 
 ::: karcytics_sdk.plugin.agent
+
+::: karcytics_sdk.plugin.agent_policy
+
+::: karcytics_sdk.plugin.agent_confirm

@@ -91,7 +91,7 @@ def test_actions_are_listed_and_run_on_the_live_panel(tmp_path):
     daemon = _start(tmp_path, plugin_id, WORKER)
     try:
         listed = daemon.call("agent_actions", {}, timeout=20)
-        assert listed["protocol"] == 1
+        assert listed["protocol"] == 2
         assert listed["ready"] is True
         by_name = {a["name"]: a for a in listed["actions"]}
         assert set(by_name) == {"list_gates", "add_gate", "snapshot"}
@@ -124,7 +124,12 @@ def test_a_module_without_actions_reports_none(tmp_path):
     plugin_id = "agent_e2e_plain"
     daemon = _start(tmp_path, plugin_id, NO_ACTIONS_WORKER)
     try:
-        assert daemon.call("agent_actions", {}, timeout=20) == {"protocol": 1, "ready": True, "actions": []}
+        assert daemon.call("agent_actions", {}, timeout=20) == {
+            "protocol": 2,
+            "ready": True,
+            "actions": [],
+            "groups": [],
+        }
         result = daemon.call("agent_run", {"name": "anything", "arguments": {}}, timeout=20)
         assert result["isError"] is True
     finally:

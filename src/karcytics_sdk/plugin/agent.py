@@ -36,6 +36,23 @@ itself. See the Hub's docs/internal/32_Agent_Bridge.md.
 
     run_ui_daemon(build_panel, agent_actions=build_agent_actions, ...)
 
+Since protocol 2 every action also says which **group** it belongs to (the
+module declares its groups, each `direct`, `on_request` or `off` by default),
+its **kind** (`read`, `view`, `change`, `compute`, `export`) and what data it
+**sends** (`names`, `summaries`, `pictures`, `events`). The Hub sends the
+user's `AgentPolicy` with every request; the SDK refuses what it forbids
+before the handler runs, and asks the user in the window first when the
+policy says so. A handler whose first parameter is `ctx` receives an
+`AgentContext`: the policy, the sample-name aliases, and `confirm()`.
+
+    actions = AgentActions(guide="When to use which tools: ...")
+    actions.group("gating", "Gating", "Draw, edit and remove gates.")
+
+    @actions.action(group="gating", kind=CHANGE, sends=[NAMES, SUMMARIES], confirm=True, input_schema=...)
+    def delete_population(ctx, population):
+        \"\"\"Delete a population and everything gated inside it.\"\"\"
+        ...
+
 Rules a module's actions follow:
 
 * Handlers run on the module's GUI thread (requests arrive through
@@ -50,8 +67,11 @@ Rules a module's actions follow:
 
 Wire protocol (requests from the Hub over the stdio control pipe):
 
-* ``agent_actions`` -> ``{"protocol": 1, "ready": bool, "actions": [descriptor, ...]}``
-* ``agent_run`` ``{"name": str, "arguments": dict}`` ->
+* ``agent_actions`` ``{"policy": {...}}`` -> ``{"protocol": 2, "ready": bool,
+  "actions": [descriptor, ...], "groups": [group, ...]}``. Descriptors carry
+  ``group``, ``kind``, ``sends`` and, for protocol 1 readers, ``mutates``.
+  Actions the policy refuses are left out.
+* ``agent_run`` ``{"name": str, "arguments": dict, "policy": {...}}`` ->
   ``{"content": [item, ...], "isError": bool}``, items being
   ``{"type": "text", "text": ...}`` or
   ``{"type": "image", "data": <base64>, "mimeType": "image/png"}``.
@@ -72,9 +92,24 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .agent_policy import (
+    CHANGE,
+    DATA_KINDS,
+    DIRECT,
+    GROUP_MODES,
+    KINDS,
+    LOOKING_KINDS,
+    READ,
+    AgentPolicy,
+    SampleAliases,
+)
+from .agent_schema import validate_arguments
+
 logger = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
+CORE_GROUP = "core"
+GUIDE_ACTION = "guide"
 LIST_METHOD = "agent_actions"
 RUN_METHOD = "agent_run"
 
@@ -131,6 +166,48 @@ class AgentResult:
 
 
 @dataclass(frozen=True)
+class AgentGroup:
+    """A set of related actions the user can offer directly, on request, or not at all."""
+
+    id: str
+    title: str
+    description: str
+    default: str = DIRECT
+
+    def descriptor(self) -> dict[str, Any]:
+        return {"id": self.id, "title": self.title, "description": self.description, "default": self.default}
+
+
+Confirmer = Callable[[str], bool]
+
+
+def _refuse_all(_question: str) -> bool:
+    return False
+
+
+@dataclass
+class AgentContext:
+    """What a handler gets as `ctx`: the user's policy for this call, aliases, and asking."""
+
+    action: str
+    policy: AgentPolicy
+    aliases: SampleAliases
+    confirmer: Confirmer = _refuse_all
+
+    def confirm(self, question: str) -> bool:
+        """Ask the user in the module's window. False if they deny, time out, or no one can be asked."""
+        return bool(self.confirmer(question))
+
+    def sample_name(self, real: str) -> str:
+        """The sample's name as the assistant may see it (an alias when names are hidden)."""
+        return self.aliases.name_for(real)
+
+    def real_sample(self, given: str) -> str:
+        """The real sample name for an alias (or real name) the assistant passed."""
+        return self.aliases.real_for(given)
+
+
+@dataclass(frozen=True)
 class AgentAction:
     """One declared action. Build these through `AgentActions.add` or `.action`."""
 
@@ -139,7 +216,14 @@ class AgentAction:
     handler: Callable[..., Any]
     input_schema: dict[str, Any] = field(default_factory=lambda: dict(_EMPTY_SCHEMA))
     title: str | None = None
-    mutates: bool = False
+    group: str = CORE_GROUP
+    kind: str = READ
+    sends: tuple[str, ...] = ()
+    confirm: bool | Callable[..., str] = False  # ask before running when the policy says so
+
+    @property
+    def mutates(self) -> bool:
+        return self.kind not in LOOKING_KINDS
 
     def descriptor(self) -> dict[str, Any]:
         """The action as the Hub sees it, without the handler."""
@@ -147,18 +231,62 @@ class AgentAction:
             "name": self.name,
             "description": self.description,
             "input_schema": self.input_schema,
+            "group": self.group,
+            "kind": self.kind,
+            "sends": list(self.sends),
             "mutates": self.mutates,
         }
         if self.title:
             out["title"] = self.title
+        if self.confirm:
+            out["confirm"] = True
         return out
+
+
+def _takes_context(func: Callable[..., Any]) -> bool:
+    try:
+        params = list(inspect.signature(func).parameters)
+    except (TypeError, ValueError):
+        return False
+    return bool(params) and params[0] == "ctx"
+
+
+def _call(func: Callable[..., Any], ctx: AgentContext, arguments: dict[str, Any]) -> Any:
+    return func(ctx, **arguments) if _takes_context(func) else func(**arguments)
 
 
 class AgentActions:
     """The actions one module offers to an assistant."""
 
-    def __init__(self) -> None:
+    def __init__(self, guide: str | None = None) -> None:
+        """`guide` is a short text on when to use which tools; it becomes a `guide` action."""
         self._actions: dict[str, AgentAction] = {}
+        self._groups: dict[str, AgentGroup] = {}
+        self.aliases = SampleAliases()
+        self.group(CORE_GROUP, "Core", "Look at the analysis: samples, channels, populations and plots.")
+        if guide:
+            text = textwrap.dedent(guide).strip()
+            self.add(
+                GUIDE_ACTION,
+                lambda: text,
+                description="How this module's tools fit together. Read it before a task with several steps.",
+            )
+
+    def group(self, group_id: str, title: str, description: str, default: str = DIRECT) -> AgentGroup:
+        """Declare (or redeclare) a group of actions and how it is offered by default."""
+        if not _NAME_RE.match(group_id):
+            raise ValueError(f"Group id {group_id!r} must be lowercase letters, digits and _.")
+        if default not in GROUP_MODES:
+            raise ValueError(f"Group {group_id!r}: default must be one of {GROUP_MODES}.")
+        declared = AgentGroup(group_id, title, textwrap.dedent(description).strip(), default)
+        self._groups[group_id] = declared
+        return declared
+
+    def groups(self) -> list[AgentGroup]:
+        return list(self._groups.values())
+
+    def get(self, name: str) -> AgentAction | None:
+        return self._actions.get(name)
 
     def __len__(self) -> int:
         return len(self._actions)
@@ -169,7 +297,7 @@ class AgentActions:
     def names(self) -> list[str]:
         return list(self._actions)
 
-    def add(  # noqa: PLR0913  (the extras are keyword-only)
+    def add(  # noqa: PLR0913 - the extras are keyword-only
         self,
         name: str,
         handler: Callable[..., Any],
@@ -178,6 +306,10 @@ class AgentActions:
         input_schema: dict[str, Any] | None = None,
         title: str | None = None,
         mutates: bool = False,
+        group: str = CORE_GROUP,
+        kind: str | None = None,
+        sends: Iterable[str] = (),
+        confirm: bool | Callable[..., str] = False,
     ) -> AgentAction:
         """Declare an action. Its handler is called with the arguments as keywords."""
         if not _NAME_RE.match(name):
@@ -191,11 +323,20 @@ class AgentActions:
         if schema.get("type") != "object":
             raise ValueError(f"Action {name!r}: input_schema must be a JSON Schema with type 'object'.")
         schema.setdefault("properties", {})
-        action = AgentAction(name, description, handler, schema, title, mutates)
+        kind = kind or (CHANGE if mutates else READ)
+        if kind not in KINDS:
+            raise ValueError(f"Action {name!r}: kind must be one of {KINDS}.")
+        if group not in self._groups:
+            raise ValueError(f"Action {name!r}: declare group {group!r} with .group() first.")
+        sends = tuple(sends)
+        unknown = [s for s in sends if s not in DATA_KINDS]
+        if unknown:
+            raise ValueError(f"Action {name!r}: sends {unknown} are not among {DATA_KINDS}.")
+        action = AgentAction(name, description, handler, schema, title, group, kind, sends, confirm)
         self._actions[name] = action
         return action
 
-    def action(
+    def action(  # noqa: PLR0913 - mirrors add(); all keyword-only
         self,
         name: str | None = None,
         *,
@@ -203,6 +344,10 @@ class AgentActions:
         input_schema: dict[str, Any] | None = None,
         title: str | None = None,
         mutates: bool = False,
+        group: str = CORE_GROUP,
+        kind: str | None = None,
+        sends: Iterable[str] = (),
+        confirm: bool | Callable[..., str] = False,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Decorator form of `add`. The name defaults to the function's, the description to its docstring."""
 
@@ -214,36 +359,100 @@ class AgentActions:
                 input_schema=input_schema,
                 title=title,
                 mutates=mutates,
+                group=group,
+                kind=kind,
+                sends=sends,
+                confirm=confirm,
             )
             return func
 
         return decorate
 
-    def describe(self) -> list[dict[str, Any]]:
-        """Every action's descriptor, in declaration order."""
-        return [action.descriptor() for action in self._actions.values()]
+    def refusal(self, action: AgentAction, policy: AgentPolicy) -> str | None:
+        """Why `policy` forbids `action`, or None."""
+        group = self._groups[action.group]
+        return policy.refusal(kind=action.kind, sends=action.sends, group=group.id, group_default=group.default)
 
-    def run(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Validate the arguments, call the handler and return the wire result. Never raises."""
+    def describe(self, policy: AgentPolicy | None = None) -> list[dict[str, Any]]:
+        """The descriptors of the actions `policy` allows (all, without one), in declaration order."""
+        return [a.descriptor() for a in self._actions.values() if policy is None or self.refusal(a, policy) is None]
+
+    def describe_groups(self) -> list[dict[str, Any]]:
+        used = {a.group for a in self._actions.values()}
+        return [g.descriptor() for g in self._groups.values() if g.id in used]
+
+    def context(self, name: str, policy: AgentPolicy, confirmer: Confirmer | None = None) -> AgentContext:
+        self.aliases.hidden = policy.hide_sample_names
+        return AgentContext(name, policy, self.aliases, confirmer or _refuse_all)
+
+    def run(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        *,
+        policy: AgentPolicy | None = None,
+        confirmer: Confirmer | None = None,
+    ) -> dict[str, Any]:
+        """Check the policy and arguments, ask if needed, call the handler. Never raises.
+
+        `confirmer` answers "may the assistant do this?"; the module process
+        passes one that asks in the window, tests pass their own.
+        """
         action = self._actions.get(name)
-        if action is None:
-            return error_result(f"This module has no action {name!r}. Available: {', '.join(self._actions) or 'none'}.")
+        policy = policy or AgentPolicy()
         arguments = arguments if arguments is not None else {}
-        problems = validate_arguments(arguments, action.input_schema)
-        if problems:
-            return error_result(f"Invalid arguments for {name}: " + "; ".join(problems))
+        problem = self._problem(name, action, policy, arguments)
+        if problem or action is None:
+            return error_result(problem or f"No action {name!r}.")
+        ctx = self.context(name, policy, confirmer)
         try:
-            value = action.handler(**arguments)
+            if policy.asks_before(action.kind, bool(action.confirm)) and not ctx.confirm(
+                self._question(action, ctx, arguments)
+            ):
+                return error_result(f"The user did not allow {name}. Ask them before trying it again.")
+            value = _call(action.handler, ctx, arguments)
         except AgentActionError as exc:
             return error_result(str(exc))
         except Exception as exc:  # a broken action must not take the module down
             logger.exception("Assistant action failed.", extra={"log_event": "agent_action_failed", "action": name})
             return error_result(f"{name} failed: {type(exc).__name__}: {exc}")
+        if not policy.pictures and isinstance(value, (AgentImage, AgentResult)):
+            value = _without_pictures(value)
         try:
             return to_wire_result(value)
         except (TypeError, ValueError) as exc:
             logger.exception("Assistant action returned an unusable result.", extra={"action": name})
             return error_result(f"{name} returned a result that can't be sent: {exc}")
+
+    def _problem(
+        self, name: str, action: AgentAction | None, policy: AgentPolicy, arguments: dict[str, Any]
+    ) -> str | None:
+        """Why the call can't run (unknown, forbidden, bad arguments), or None."""
+        if action is None:
+            return f"This module has no action {name!r}. Available: {', '.join(self._actions) or 'none'}."
+        refused = self.refusal(action, policy)
+        if refused:
+            return f"{name} is not allowed: {refused}. They can change this in Preferences → AI Assistants."
+        problems = validate_arguments(arguments, action.input_schema)
+        if problems:
+            return f"Invalid arguments for {name}: " + "; ".join(problems)
+        return None
+
+    @staticmethod
+    def _question(action: AgentAction, ctx: AgentContext, arguments: dict[str, Any]) -> str:
+        if callable(action.confirm):
+            return str(_call(action.confirm, ctx, arguments))
+        shown = ", ".join(f"{k}={v!r}" for k, v in arguments.items())
+        return f"The assistant wants to run {action.title or action.name}({shown})."
+
+
+def _without_pictures(value: AgentImage | AgentResult) -> AgentResult | str:
+    if isinstance(value, AgentImage):
+        return "(The picture was left out: the user does not share pictures.)"
+    kept = [part for part in value.parts if not isinstance(part, AgentImage)]
+    if len(kept) < len(value.parts):
+        kept.append("(Pictures were left out: the user does not share pictures.)")
+    return AgentResult(kept)
 
 
 def error_result(message: str) -> dict[str, Any]:
@@ -289,85 +498,6 @@ def to_wire_result(value: Any) -> dict[str, Any]:
     return {"content": content, "isError": False}
 
 
-_TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
-    "string": lambda v: isinstance(v, str),
-    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
-    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
-    "boolean": lambda v: isinstance(v, bool),
-    "array": lambda v: isinstance(v, list),
-    "object": lambda v: isinstance(v, dict),
-    "null": lambda v: v is None,
-}
-
-
-def _check_number(value: Any, schema: dict[str, Any], path: str) -> list[str]:
-    problems = []
-    if "minimum" in schema and value < schema["minimum"]:
-        problems.append(f"{path} must be at least {schema['minimum']}")
-    if "maximum" in schema and value > schema["maximum"]:
-        problems.append(f"{path} must be at most {schema['maximum']}")
-    return problems
-
-
-def _check_string(value: str, schema: dict[str, Any], path: str) -> list[str]:
-    problems = []
-    if "minLength" in schema and len(value) < schema["minLength"]:
-        problems.append(f"{path} must have at least {schema['minLength']} characters")
-    if "maxLength" in schema and len(value) > schema["maxLength"]:
-        problems.append(f"{path} must have at most {schema['maxLength']} characters")
-    return problems
-
-
-def _check_array(value: list[Any], schema: dict[str, Any], path: str) -> list[str]:
-    problems = []
-    if "minItems" in schema and len(value) < schema["minItems"]:
-        problems.append(f"{path} needs at least {schema['minItems']} items")
-    if "maxItems" in schema and len(value) > schema["maxItems"]:
-        problems.append(f"{path} allows at most {schema['maxItems']} items")
-    if isinstance(schema.get("items"), dict):
-        for i, item in enumerate(value):
-            problems.extend(validate_arguments(item, schema["items"], f"{path}[{i}]"))
-    return problems
-
-
-def _check_object(value: dict[str, Any], schema: dict[str, Any], path: str) -> list[str]:
-    properties = schema.get("properties", {})
-    problems = [f"{path}.{key} is required" for key in schema.get("required", []) if key not in value]
-    for key, item in value.items():
-        if key in properties:
-            problems.extend(validate_arguments(item, properties[key], f"{path}.{key}"))
-        elif schema.get("additionalProperties") is False:
-            problems.append(f"{path}.{key} is not a known argument")
-    return problems
-
-
-def validate_arguments(value: Any, schema: dict[str, Any], path: str = "arguments") -> list[str]:
-    """Check `value` against the JSON Schema subset actions use.
-
-    Covers type (one or a list), properties, required, additionalProperties
-    false, enum, minimum/maximum, minLength/maxLength, items, minItems/maxItems.
-    Anything else in a schema is passed to the assistant but not enforced
-    here; the handler checks it.
-    """
-    expected = schema.get("type")
-    if expected is not None:
-        types = expected if isinstance(expected, list) else [expected]
-        if not any(_TYPE_CHECKS.get(t, lambda _v: True)(value) for t in types):
-            return [f"{path} must be {' or '.join(types)}, got {type(value).__name__}"]
-    problems: list[str] = []
-    if "enum" in schema and value not in schema["enum"]:
-        problems.append(f"{path} must be one of {schema['enum']}")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        problems.extend(_check_number(value, schema, path))
-    elif isinstance(value, str):
-        problems.extend(_check_string(value, schema, path))
-    elif isinstance(value, list):
-        problems.extend(_check_array(value, schema, path))
-    elif isinstance(value, dict):
-        problems.extend(_check_object(value, schema, path))
-    return problems
-
-
 class RequestDispatcherLike(Protocol):
     """What `AgentEndpoint.register` needs: `ui_daemon_runtime.RequestDispatcher`."""
 
@@ -387,12 +517,17 @@ class AgentEndpoint:
     """
 
     def __init__(self, source: ActionsSource = None) -> None:
+        self._confirmer: Confirmer | None = None
         self._source = source
         self._actions: AgentActions | None = source if isinstance(source, AgentActions) else None
         self._ready = isinstance(source, AgentActions) or source is None
 
-    def attach(self, panel: Any) -> None:
-        """Build the actions from the panel, if they come from a factory."""
+    def attach(self, panel: Any, window: Any = None) -> None:
+        """Build the actions from the panel, if they come from a factory; ask for changes in `window`."""
+        if window is not None:
+            from .agent_confirm import window_confirmer  # karcytics: allow KS360 - Qt widgets only once a window exists
+
+            self._confirmer = window_confirmer(window)
         if callable(self._source) and not isinstance(self._source, AgentActions):
             try:
                 built = self._source(panel)
@@ -402,9 +537,16 @@ class AgentEndpoint:
             self._actions = built if isinstance(built, AgentActions) else None
         self._ready = True
 
-    def handle_list(self, _kwargs: dict[str, Any]) -> dict[str, Any]:
-        actions = self._actions.describe() if self._actions is not None else []
-        return {"protocol": PROTOCOL_VERSION, "ready": self._ready, "actions": actions}
+    def handle_list(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        if self._actions is None:
+            return {"protocol": PROTOCOL_VERSION, "ready": self._ready, "actions": [], "groups": []}
+        policy = AgentPolicy.from_wire(kwargs.get("policy"))
+        return {
+            "protocol": PROTOCOL_VERSION,
+            "ready": self._ready,
+            "actions": self._actions.describe(policy),
+            "groups": self._actions.describe_groups(),
+        }
 
     def handle_run(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         if not self._ready:
@@ -417,7 +559,8 @@ class AgentEndpoint:
             return error_result("agent_run needs an action name.")
         if arguments is not None and not isinstance(arguments, dict):
             return error_result("Action arguments must be an object.")
-        return self._actions.run(name, arguments)
+        policy = AgentPolicy.from_wire(kwargs.get("policy"))
+        return self._actions.run(name, arguments, policy=policy, confirmer=self._confirmer)
 
     def register(self, dispatcher: RequestDispatcherLike) -> None:
         dispatcher.register(LIST_METHOD, self.handle_list)
@@ -425,11 +568,15 @@ class AgentEndpoint:
 
 
 __all__ = [
+    "CORE_GROUP",
+    "GUIDE_ACTION",
     "LIST_METHOD",
     "PROTOCOL_VERSION",
     "RUN_METHOD",
     "AgentAction",
     "AgentActionError",
+    "AgentContext",
+    "AgentGroup",
     "AgentActions",
     "AgentEndpoint",
     "AgentImage",

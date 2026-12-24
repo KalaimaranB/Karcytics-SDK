@@ -53,6 +53,9 @@ def test_decorator_uses_the_function_name_and_docstring():
         "name": "list_samples",
         "description": "List the samples.\n\nOne per loaded file.",
         "input_schema": {"type": "object", "properties": {}},
+        "group": "core",
+        "kind": "read",
+        "sends": [],
         "mutates": False,
     }
 
@@ -64,6 +67,7 @@ def test_title_and_mutates_are_described():
     (descriptor,) = actions.describe()
     assert descriptor["title"] == "Add gate"
     assert descriptor["mutates"] is True
+    assert descriptor["kind"] == "change"
 
 
 @pytest.mark.parametrize("name", ["", "Add", "1x", "has-dash", "x" * 41, "spa ce"])
@@ -208,7 +212,12 @@ def test_endpoint_without_actions_reports_none_and_is_ready():
     dispatcher = _Dispatcher()
     endpoint.register(dispatcher)
 
-    assert dispatcher.handlers["agent_actions"]({}) == {"protocol": PROTOCOL_VERSION, "ready": True, "actions": []}
+    assert dispatcher.handlers["agent_actions"]({}) == {
+        "protocol": PROTOCOL_VERSION,
+        "ready": True,
+        "actions": [],
+        "groups": [],
+    }
     assert dispatcher.handlers["agent_run"]({"name": "x"})["isError"] is True
 
 
@@ -238,7 +247,7 @@ def test_a_failing_factory_leaves_the_module_with_no_actions():
 
     endpoint = AgentEndpoint(build)
     endpoint.attach(object())
-    assert endpoint.handle_list({}) == {"protocol": PROTOCOL_VERSION, "ready": True, "actions": []}
+    assert endpoint.handle_list({}) == {"protocol": PROTOCOL_VERSION, "ready": True, "actions": [], "groups": []}
 
 
 def test_run_requests_are_checked():
