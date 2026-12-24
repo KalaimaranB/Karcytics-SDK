@@ -66,7 +66,7 @@ class _EventBusProxy:
     """Lazy proxy to ensure QObject is not instantiated before QApplication."""
 
     def __init__(self) -> None:
-        self._bus = None
+        self._bus: _EventBus | None = None
 
     def _get_bus(self):
         if self._bus is None:

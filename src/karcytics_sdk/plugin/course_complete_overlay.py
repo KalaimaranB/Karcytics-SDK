@@ -296,7 +296,8 @@ class CourseCompleteOverlay(QWidget):
         self._anim.setEasingCurve(QEasingCurve.Type.OutBack)
 
         # Calculate target geometry
-        parent_rect = self.parent().rect() if self.parent() else QRect(0, 0, 1024, 768)
+        parent = self.parentWidget()
+        parent_rect = parent.rect() if parent is not None else QRect(0, 0, 1024, 768)
         cx = parent_rect.width() // 2
         cy = parent_rect.height() // 2
 

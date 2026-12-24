@@ -22,6 +22,16 @@ from PySide6.QtWidgets import (
 from .plugin_theme import Colors, Fonts, theme_manager  # a plugin always runs isolated
 
 
+class _ClickableRow(QWidget):
+    """A step row that says when it is clicked."""
+
+    clicked = Signal()
+
+    def mousePressEvent(self, event) -> None:
+        self.clicked.emit()
+        super().mousePressEvent(event)
+
+
 class StepIndicator(QWidget):
     """Vertical stepper showing numbered circles with labels.
 
@@ -55,9 +65,9 @@ class StepIndicator(QWidget):
         layout.setSpacing(2)
 
         for i, label in enumerate(self._steps):
-            row_widget = QWidget()
+            row_widget = _ClickableRow()
             row_widget.setCursor(Qt.CursorShape.PointingHandCursor)
-            row_widget.mousePressEvent = lambda e, idx=i: self.step_clicked.emit(idx)
+            row_widget.clicked.connect(lambda idx=i: self.step_clicked.emit(idx))
 
             row = QHBoxLayout(row_widget)
             row.setContentsMargins(0, 0, 0, 0)

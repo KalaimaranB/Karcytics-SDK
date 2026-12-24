@@ -109,12 +109,15 @@ def _numba_findings(source: SourceFile, resolver: _Resolver) -> Iterator[Finding
 def _module_constants(tree: ast.Module) -> set[str]:
     """Module-level names bound to a number literal (`SEED = 0`)."""
     found: set[str] = set()
+    value: ast.expr | None
     for node in tree.body:
         if isinstance(node, ast.Assign):
             value, targets = node.value, node.targets
         elif isinstance(node, ast.AnnAssign):
             value, targets = node.value, [node.target]
         else:
+            continue
+        if value is None:  # a bare annotation, `SEED: int`
             continue
         if isinstance(value, ast.Constant) and isinstance(value.value, int | float):
             found.update(t.id for t in targets if isinstance(t, ast.Name))

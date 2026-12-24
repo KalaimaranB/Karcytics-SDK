@@ -565,7 +565,7 @@ class PluginDaemon(QObject):
                                 pass
                             return {"error": "Task cancelled."}
 
-                        if self._proc.poll() is not None:
+                        if (proc := self._proc) is None or proc.poll() is not None:  # stop() may clear it
                             raise RuntimeError("Daemon process terminated unexpectedly.")
 
                         elapsed = time.time() - start_time

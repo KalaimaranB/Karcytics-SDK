@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 from PySide6.QtWidgets import (
+    QGraphicsDropShadowEffect,
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsItemGroup,
@@ -22,6 +23,15 @@ from PySide6.QtWidgets import (
 )
 
 from .effects import apply_glow_effect
+
+
+def _detach(items: list) -> None:
+    """Take a costume's items off Cyto and out of the scene, then forget them."""
+    for item in items:
+        item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
+        if (scene := item.scene()) is not None:
+            scene.removeItem(item)
+    items.clear()
 
 
 class CytoCostume:
@@ -47,7 +57,7 @@ class GalacticCostume(CytoCostume):
 
     def __init__(self, glow_color: str = "#58a6ff", core_tint: str = "#eaf4ff"):
         self.items: list[QGraphicsItem] = []
-        self.glow_effect = None
+        self.glow_effect: QGraphicsDropShadowEffect | None = None
         self.glow_color = glow_color
         self.core_tint = core_tint
 
@@ -76,11 +86,7 @@ class GalacticCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Updates the costume's glow intensity for the current animation time.
@@ -217,11 +223,7 @@ class MandalorianCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
 
 class TriStateCostume(CytoCostume):
@@ -324,11 +326,7 @@ class TriStateCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Animate the hat rotation and magnifying-glass lens glow.
@@ -458,11 +456,7 @@ class SubcavernCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
         self.crystals.clear()
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
@@ -578,11 +572,7 @@ class FamilyGuyCostume(CytoCostume):
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene, restoring the core's dashed ring."""
         cyto_widget.core.setPen(QPen(QColor("#c9d1d9"), 1.5, Qt.PenStyle.DotLine))
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the glove a slow, gentle glow pulse — deliberately light on
@@ -686,11 +676,7 @@ class AvatarAangCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach all costume items and clear the swirl reference."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
         self.swirl = None
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
@@ -780,11 +766,7 @@ class AvatarKorraCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
 
 class DefaultCostume(CytoCostume):
@@ -864,11 +846,7 @@ class DefaultCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
         self.medallion = None
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
@@ -938,11 +916,7 @@ class AccessibleCostume(CytoCostume):
 
     def detach(self, cyto_widget: "CytoWidget") -> None:
         """Detach and remove all costume items from the scene."""
-        for item in self.items:
-            item.setParentItem(None)  # type: ignore[arg-type]  # PySide6 stub omits None, which detaches the item
-            if item.scene():
-                item.scene().removeItem(item)
-        self.items.clear()
+        _detach(self.items)
 
     def animate(self, cyto_widget: "CytoWidget", time_step: float) -> None:
         """Give the eye's glow a slow, subtle pulse rather than an attention-grabbing one."""

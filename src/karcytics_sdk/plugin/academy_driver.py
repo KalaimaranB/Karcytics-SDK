@@ -357,8 +357,8 @@ class AcademyStepDriver(QObject):
 
     def _poll_verification_step(self, step: VerificationStep) -> None:
         app_state, context = self._state_provider(), self._context_provider()
-        try:
-            is_valid = step.validator.check(app_state, context)
+        try:  # a step without a validator never passes
+            is_valid = step.validator is not None and step.validator.check(app_state, context)
         except Exception as e:
             logger.exception(f"Academy: VerificationStep validation error: {e}")
             is_valid = False

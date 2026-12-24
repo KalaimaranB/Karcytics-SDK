@@ -11,12 +11,16 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from karcytics_sdk.plugin.manifest_parser import ManifestParser
+
+if TYPE_CHECKING:
+    from .trust_storage import TrustCache
 from karcytics_sdk.plugin.security_parser import SecurityParser
 
 from .trust_overrides import LocalTrustRegistry
@@ -100,7 +104,7 @@ class TrustManager:
         self._load_all_roots()
 
         self.overrides = LocalTrustRegistry()
-        self._cache = None
+        self._cache: TrustCache | None = None
 
     def _load_all_roots(self):
         """Load all trusted root keys including those in ~/.karcytics/trusted_roots/."""

@@ -288,13 +288,8 @@ class TutorialOverlay(QWidget):
         self.btn_close.setFixedSize(24, 24)
         theme_manager.apply_style(
             self.btn_close,
-            "color: {FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;",
-        )
-        self.btn_close.enterEvent = lambda e: self.btn_close.setStyleSheet(
-            f"color: {Colors.FG_PRIMARY}; border: none; font-size: 16px; font-weight: bold;"
-        )
-        self.btn_close.leaveEvent = lambda e: self.btn_close.setStyleSheet(
-            f"color: {Colors.FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold;"
+            "QPushButton { color: {FG_SECONDARY}; border: none; font-size: 16px; font-weight: bold; }"
+            " QPushButton:hover { color: {FG_PRIMARY}; }",
         )
         self.btn_close.clicked.connect(self._prompt_close)
 
@@ -1295,8 +1290,9 @@ class TutorialOverlay(QWidget):
         if not isinstance(self.current_step, ForcedInteractionStep):
             return
         for i in range(self.dynamic_content.count()):
-            widget = self.dynamic_content.itemAt(i).widget()
-            if widget and widget.objectName() == f"subtask_{subtask_id}":
+            item = self.dynamic_content.itemAt(i)
+            widget = item.widget() if item is not None else None
+            if isinstance(widget, QLabel) and widget.objectName() == f"subtask_{subtask_id}":
                 widget.setText(widget.text().replace("☐", "✅"))
                 theme_manager.apply_style(
                     widget,
@@ -1520,11 +1516,11 @@ class TutorialOverlay(QWidget):
             self._wait_pulse_timer.stop()
         while self.dynamic_content.count():
             item = self.dynamic_content.takeAt(0)
-            if item.widget():
+            if item is not None and (widget := item.widget()) is not None:
                 # Hidden now; deleteLater() waits for the event loop to come
                 # back round, and until then it would still paint in the bubble.
-                item.widget().hide()
-                item.widget().deleteLater()
+                widget.hide()
+                widget.deleteLater()
 
     def _force_resize(self) -> None:
         # Reset minimum height first so we don't infinitely compound

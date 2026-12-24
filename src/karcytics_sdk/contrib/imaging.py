@@ -184,7 +184,8 @@ def _read_tiff(path: Path) -> ImageData:
         data = to_canonical(pixels, series.axes)
         image = ImageData(data=data, path=path)
         page = tif.pages[0]
-        if page.photometric == tifffile.PHOTOMETRIC.RGB and image.sizes["C"] in _RGB_SAMPLES:
+        photometric = getattr(page, "photometric", None)  # a TiffFrame has none
+        if photometric == tifffile.PHOTOMETRIC.RGB and image.sizes["C"] in _RGB_SAMPLES:
             image.channel_names = ["Red", "Green", "Blue", "Alpha"][: image.sizes["C"]]
         if tif.is_ome and tif.ome_metadata:
             _apply_ome(image, tif.ome_metadata)

@@ -85,7 +85,7 @@ class ToastNotification(QWidget):
         # - Child widgets: setWindowOpacity is a no-op; use QGraphicsOpacityEffect.
         # - Top-level windows (legacy fallback): windowOpacity works fine.
         if parent is not None:
-            self._opacity_effect = QGraphicsOpacityEffect(self)
+            self._opacity_effect: QGraphicsOpacityEffect | None = QGraphicsOpacityEffect(self)
             self._opacity_effect.setOpacity(0.0)
             self.setGraphicsEffect(self._opacity_effect)
             self.anim = QPropertyAnimation(self._opacity_effect, b"opacity")

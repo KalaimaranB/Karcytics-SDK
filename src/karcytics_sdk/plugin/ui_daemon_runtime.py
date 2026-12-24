@@ -37,6 +37,7 @@ from karcytics_sdk.security.launch import LaunchFrameError, read_launch_token, r
 
 from .agent import ActionsSource, AgentEndpoint
 from .logging import get_logger
+from .plugin_theme import DynamicColors, theme_manager
 
 
 def patch_macos_bundle_name(display_name: str, logger: Any) -> None:
@@ -305,8 +306,9 @@ class ClosableMainWindow(QMainWindow):
         self._sync_overlay_geometry()
 
     def _sync_overlay_geometry(self) -> None:
-        if self._overlay is not None and self.centralWidget() is not None:
-            self._overlay.setGeometry(self.centralWidget().rect())
+        central = self.centralWidget()
+        if self._overlay is not None and central is not None:
+            self._overlay.setGeometry(central.rect())
 
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
@@ -438,7 +440,7 @@ def _open_preferences(window: QMainWindow, client: Any) -> None:
     dialog.add_page("Theme", SDKThemePreferencesPage(client, dialog))
 
     # Give the plugin a chance to add its own preference pages alongside it.
-    panel = getattr(window, "wizard_panel", None)
+    panel: Any = getattr(window, "wizard_panel", None)  # a plugin panel, hooks optional
     if panel is None:
         panel = window.centralWidget()
     if hasattr(panel, "populate_preferences"):
@@ -717,8 +719,6 @@ def _confirm_hub_theme_or_exit(logger: Any, plugin_id: str) -> None:
         _fail_theme_gate(logger, plugin_id, "Hub returned no theme colors.")
         return
 
-    from .plugin_theme import DynamicColors, theme_manager
-
     DynamicColors.update_from(colors)
     # The name picks theme extras like Cyto's costume. Optional: an older
     # Hub without this call still themes correctly, just with the default
@@ -977,7 +977,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
         loader.resize(window.size())
         window.setCentralWidget(loader)
 
-    panel: QWidget | None = None
+    panel: Any = None  # the plugin's panel; its hooks (load_workflow, ...) are optional
 
     def _handle_close_request(_kwargs: dict[str, Any]) -> dict[str, Any]:
         window.close_without_notifying_hub()
@@ -994,16 +994,12 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
         colors = kwargs.get("colors")
         name = kwargs.get("name")
         if name:
-            from .plugin_theme import theme_manager
-
             # Before theme_changed fires, so its listeners (Cyto's costume)
             # see the new theme's name, not the old one.
             theme_manager.set_theme_name(name)
 
         def _restyle() -> None:
             if colors:
-                from .plugin_theme import DynamicColors, theme_manager
-
                 DynamicColors.update_from(colors)
                 theme_manager._apply_dynamic_styles()
                 theme_manager.theme_changed.emit()

@@ -103,16 +103,16 @@
       "KS360": 10
     },
     "src/karcytics_sdk/plugin/components.py": {
-      "KS300": 1015,
+      "KS300": 1013,
       "KS302:apply_global_sdk_styles": 91,
-      "KS360": 11
+      "KS360": 9
     },
     "src/karcytics_sdk/plugin/cyto_character.py": {
       "KS302:CytoWidget.animate": 123,
       "KS302:CytoWidget.build_character": 93
     },
     "src/karcytics_sdk/plugin/cyto_costumes.py": {
-      "KS300": 988,
+      "KS300": 962,
       "KS302:AvatarAangCostume.attach": 86,
       "KS302:FamilyGuyCostume.attach": 90,
       "KS302:MandalorianCostume.attach": 117,
@@ -165,9 +165,9 @@
       "KS360": 1
     },
     "src/karcytics_sdk/plugin/tutorial_overlay.py": {
-      "KS300": 1621,
+      "KS300": 1617,
       "KS301:TutorialOverlay": 54,
-      "KS302:TutorialOverlay._build_bubble": 223,
+      "KS302:TutorialOverlay._build_bubble": 218,
       "KS302:TutorialOverlay._reposition_cyto_and_bubble": 128,
       "KS302:TutorialOverlay.render_step": 147,
       "KS342": 1,
@@ -175,11 +175,11 @@
       "KS360": 4
     },
     "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
-      "KS300": 1308,
-      "KS302:run": 513,
+      "KS300": 1304,
+      "KS302:run": 509,
       "KS342": 15,
       "KS343": 1,
-      "KS360": 28
+      "KS360": 25
     },
     "src/karcytics_sdk/plugin/update_check.py": {
       "KS360": 6

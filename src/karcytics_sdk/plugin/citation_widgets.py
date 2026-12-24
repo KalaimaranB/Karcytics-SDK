@@ -39,7 +39,7 @@ class CitationLabel(QLabel):
             "QLabel { background: {BG_DARK}; border: 1px solid {BORDER}; border-radius: 4px;"
             " padding: 6px; color: {FG_SECONDARY}; font-size: 11px; }",
         )
-        theme_manager.connect(self._render)
+        theme_manager.subscribe(self._render)
         self._render()
 
     @property
@@ -74,7 +74,7 @@ class CitationsPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._label)
         self._keys: tuple[str, ...] = ()
-        theme_manager.connect(self._render)
+        theme_manager.subscribe(self._render)
         self.set_keys(keys)
 
     def set_keys(self, keys: Iterable[str]) -> None:

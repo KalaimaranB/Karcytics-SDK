@@ -134,18 +134,18 @@ class AcademyCatalogWindow(QDialog):
         header_layout.addStretch()
         layout.addLayout(header_layout)
 
-        self.scroll: QScrollArea = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        theme_manager.apply_style(self.scroll, "QScrollArea { background: transparent; }")
+        self.scroll_area = QScrollArea()  # not 'scroll': that is QWidget.scroll()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        theme_manager.apply_style(self.scroll_area, "QScrollArea { background: transparent; }")
 
         self.scroll_content = QWidget()
         theme_manager.apply_style(self.scroll_content, "background: transparent;")
         self.cards_layout = QVBoxLayout(self.scroll_content)
         self.cards_layout.setContentsMargins(10, 10, 10, 10)
         self.cards_layout.setSpacing(20)
-        self.scroll.setWidget(self.scroll_content)
-        layout.addWidget(self.scroll)
+        self.scroll_area.setWidget(self.scroll_content)
+        layout.addWidget(self.scroll_area)
 
         btn_layout = QHBoxLayout()
         # The character only — courses, the bubble and spotlights run the
@@ -244,8 +244,8 @@ class AcademyCatalogWindow(QDialog):
     def _populate_courses(self) -> None:
         while self.cards_layout.count():
             item = self.cards_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            if item is not None and (widget := item.widget()) is not None:
+                widget.deleteLater()
 
         badges = getattr(self.tutorial_manager, "badges", [])
         if badges:

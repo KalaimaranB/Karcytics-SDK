@@ -100,7 +100,7 @@ class _LockedPaint:
             self.draw()
 
 
-class LayeredMatplotlibCanvas(_LockedPaint, _mpl_canvas_base()):
+class LayeredMatplotlibCanvas(_LockedPaint, _mpl_canvas_base()):  # type: ignore[misc]  # matplotlib is imported lazily (optional)
     """`FigureCanvasQTAgg` base class with a debounced async data layer and a cheap overlay layer.
 
     `raster_lock` defaults to the shared `MPL_RASTER_LOCK` singleton and
@@ -216,9 +216,12 @@ class LayeredMatplotlibCanvas(_LockedPaint, _mpl_canvas_base()):
         def _draw() -> None:
             if not shiboken6.isValid(self):
                 return  # Deleted while this draw waited for the raster lock.
+            stage = self._rasterize_stage
+            if stage is None:
+                return  # set_rasterize_stage() was never called; nothing to draw with
             ax = self.figure.gca()
             ax.clear()
-            self._rasterize_stage.rasterize(ax, render_data)
+            stage.rasterize(ax, render_data)
             _base_draw()
             self._bitmap_cache = self.copy_from_bbox(self.figure.bbox)
 
@@ -269,7 +272,7 @@ class LayeredMatplotlibCanvas(_LockedPaint, _mpl_canvas_base()):
     # ── Lock-guarded Qt/matplotlib entry points ────────────────────
 
 
-class LockedFigureCanvas(_LockedPaint, _mpl_canvas_base()):
+class LockedFigureCanvas(_LockedPaint, _mpl_canvas_base()):  # type: ignore[misc]  # matplotlib is imported lazily (optional)
     """A plain `FigureCanvasQTAgg` that serializes all Agg rasterization behind a `RasterLock`.
 
     Matplotlib's Agg/FreeType backend is not thread-safe: concurrent draws

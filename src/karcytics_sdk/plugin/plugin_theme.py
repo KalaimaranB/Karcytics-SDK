@@ -250,9 +250,10 @@ class _ThemeManagerProxy(QObject):
     def __init__(self):
         super().__init__()
         self._local_theme_name = "Karcytics Default"
-        self._dynamic_widgets = weakref.WeakKeyDictionary()
+        self._dynamic_widgets: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
 
-    def connect(self, slot):
+    def subscribe(self, slot: Any) -> None:
+        """Call `slot` on every theme change, the Hub's (inside the Hub) and this process's."""
         if "karcytics.ui.theme" in sys.modules:
             sys.modules["karcytics.ui.theme"].theme_manager.theme_changed.connect(slot)
         self.theme_changed.connect(slot)

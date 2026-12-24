@@ -48,7 +48,7 @@ class SDKPreferencesDialog(QDialog):
 
         self._setup_ui()
         self._apply_styles()
-        theme_manager.connect(self._apply_styles)
+        theme_manager.subscribe(self._apply_styles)
 
     def _setup_ui(self):
         main_layout = QHBoxLayout(self)
@@ -203,7 +203,7 @@ class SDKThemePreferencesPage(QWidget):
 
         layout.addStretch()
         self._apply_styles()
-        theme_manager.connect(self._apply_styles)
+        theme_manager.subscribe(self._apply_styles)
 
     def _apply_styles(self) -> None:
         for label in self.findChildren(QLabel):
@@ -260,7 +260,7 @@ class AutosaveWorkflowsPreferencesPage(QWidget):
 
         layout.addStretch()
         self._apply_styles()
-        theme_manager.connect(self._apply_styles)
+        theme_manager.subscribe(self._apply_styles)
 
     def _apply_styles(self) -> None:
         for label in self.findChildren(QLabel):

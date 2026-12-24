@@ -129,8 +129,8 @@ def verify_ledger(args) -> bool:
 
     if errors:
         print("Security ledger is out of sync with the working tree:")
-        for e in errors:
-            print(f"  - {e}")
+        for problem in errors:
+            print(f"  - {problem}")
         print("\nRun 'karcytics-sdk sign .' to resync, then commit the result.")
         return False
 

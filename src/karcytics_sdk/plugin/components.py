@@ -9,10 +9,12 @@ from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -161,7 +163,7 @@ class BioButton(QPushButton):
         self.variant = variant
         self.compact = compact
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._glow_effect = None
+        self._glow_effect: QGraphicsDropShadowEffect | None = None
         self.custom_css_overrides = ""
         _connect_theme_signal(self._apply_theme_styles)
 
@@ -227,19 +229,15 @@ class BioButton(QPushButton):
             self.setStyleSheet("")
 
         if self.variant == "primary" and Colors.GLOW_COLOR != "transparent":
-            from PySide6.QtGui import QColor
-            from PySide6.QtWidgets import QGraphicsDropShadowEffect
-
-            if self._glow_effect is None:
-                self._glow_effect = QGraphicsDropShadowEffect(self)
-                self.setGraphicsEffect(self._glow_effect)  # type: ignore[arg-type]  # set just above; mypy loses the narrowing on the attribute
-
-            if self._glow_effect is not None:
-                self._glow_effect.setBlurRadius(15)
-                self._glow_effect.setOffset(0, 0)
-                self._glow_effect.setColor(QColor(Colors.GLOW_COLOR))
+            glow = self._glow_effect
+            if glow is None:
+                glow = self._glow_effect = QGraphicsDropShadowEffect(self)
+                self.setGraphicsEffect(glow)
+            glow.setBlurRadius(15)
+            glow.setOffset(0, 0)
+            glow.setColor(QColor(Colors.GLOW_COLOR))
         elif self._glow_effect:
-            self.setGraphicsEffect(None)
+            self.setGraphicsEffect(None)  # type: ignore[arg-type]  # Qt takes None to remove it; the stubs don't say so
             self._glow_effect = None
 
 

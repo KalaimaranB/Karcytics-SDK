@@ -43,7 +43,7 @@ class Particle(QGraphicsEllipseItem):
         self.setPen(QPen(Qt.PenStyle.NoPen))
         self.setZValue(-2)
 
-    def paint(self, painter, option, widget):
+    def paint(self, painter, option, widget=None):
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         super().paint(painter, option, widget)
 
@@ -63,8 +63,8 @@ class CytoWidget(QGraphicsView, DraggableMixin):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.scene = QGraphicsScene(self)
-        self.setScene(self.scene)
+        self._scene = QGraphicsScene(self)  # not 'scene': that is QGraphicsView.scene()
+        self.setScene(self._scene)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         # Transparent background so it can float over the overlay
@@ -75,15 +75,15 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.setBackgroundBrush(QBrush(Qt.BrushStyle.NoBrush))  # critical: prevents QGraphicsView white fill
         self.setFrameStyle(0)  # remove any frame
         self.setFixedSize(300, 400)
-        self.scene.setSceneRect(0, 0, 300, 400)
+        self._scene.setSceneRect(0, 0, 300, 400)
         self._init_draggable()
 
-        self.time_step = 0
+        self.time_step = 0.0
         self.particles = []
 
         # Animation states
         self.is_blinking = False
-        self.blink_progress = 0
+        self.blink_progress = 0.0
 
         self.is_talking = False
         self.talking_timer = 0
@@ -110,7 +110,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.cyto_base_x = 150
 
         self.cyto_group = QGraphicsItemGroup()
-        self.scene.addItem(self.cyto_group)
+        self._scene.addItem(self.cyto_group)
         self.cyto_group.setZValue(10)
 
         # 1. Left Arm (Background arm)
@@ -289,7 +289,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         if not self.is_blinking:
             if random.random() < 0.02:
                 self.is_blinking = True
-                self.blink_progress = 0
+                self.blink_progress = 0.0
         else:
             self.blink_progress += 0.35
             if self.blink_progress >= math.pi:
@@ -384,7 +384,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
                 p.dy = random.uniform(-3.0, -1.0)  # Burst upward
                 py = hover_y - 20
                 p.setPos(px, py)
-            self.scene.addItem(p)
+            self._scene.addItem(p)
             self.particles.append(p)
 
         alive_particles = []
@@ -392,5 +392,5 @@ class CytoWidget(QGraphicsView, DraggableMixin):
             if p.update_particle():
                 alive_particles.append(p)
             else:
-                self.scene.removeItem(p)
+                self._scene.removeItem(p)
         self.particles = alive_particles
