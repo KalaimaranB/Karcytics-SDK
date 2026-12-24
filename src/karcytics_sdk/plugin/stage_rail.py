@@ -15,7 +15,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from .components import _connect_theme_signal, _get_theme_tokens
+from .components import _connect_theme_signal
+from .theme_fallback import resolve_theme
 
 
 class StageStatus(Enum):
@@ -107,7 +108,7 @@ class StageRail(QWidget):
         return self._statuses[index]
 
     def apply_theme(self) -> None:
-        colors, _, _ = _get_theme_tokens()
+        colors, _, _ = resolve_theme()
         rules = [
             f"""
             QPushButton {{

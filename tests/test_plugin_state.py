@@ -1,4 +1,3 @@
-import sys
 from dataclasses import dataclass
 from unittest.mock import MagicMock, patch
 
@@ -149,27 +148,19 @@ def test_theme_propagation(mock_theme_manager):
     assert "background:" in plugin.styleSheet()
 
 
-def test_cleanup_and_destructor_raii():
-    """Verify cleanup breaks references to heavy assets for prompt GC collection."""
+def test_cleanup_stops_autosave_and_says_so():
+    """Closing stops the autosave loop (nothing left to save) and reports it."""
     plugin = MockPlugin(plugin_id="test_cleanup")
+    controller = MagicMock()
+    plugin._workflow_autosave_controller = controller
+    messages = []
+    plugin.status_message.connect(messages.append)
 
-    # Set up heavy resources in state and instance
-    plugin.state.heavy_data = [99] * 500
+    plugin.cleanup()
 
-    mock_inspector = MagicMock()
-    mock_inspector.get_heavy_resources.side_effect = [
-        [("heavy_data", plugin.state.heavy_data)],  # attributes of State
-        [("heavy_asset", plugin.heavy_asset)],  # attributes of Instance
-    ]
-
-    with patch.dict(sys.modules, {"karcytics.core.resource_inspector": MagicMock(ResourceInspector=mock_inspector)}):
-        # Trigger cleanup
-        plugin.cleanup()
-
-        # Assets must be pruned to None
-        assert plugin.state.heavy_data is None
-        assert plugin.heavy_asset is None
-        assert plugin.state.threshold == 0.5  # Non-heavy values are preserved
+    controller.stop.assert_called_once_with()
+    assert messages == ["Resources released."]
+    assert plugin.state.threshold == 0.5  # cleanup leaves the analysis alone
 
 
 def test_widget_close_event():

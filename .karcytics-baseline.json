@@ -108,17 +108,17 @@
       "KS360": 1
     },
     "src/karcytics_sdk/plugin/base.py": {
-      "KS300": 671,
+      "KS300": 626,
       "KS301:PluginBase": 36,
       "KS342": 1,
       "KS343": 6,
-      "KS360": 12
+      "KS360": 10
     },
     "src/karcytics_sdk/plugin/components.py": {
-      "KS300": 1121,
+      "KS300": 1107,
       "KS302:apply_global_sdk_styles": 91,
       "KS310": 2,
-      "KS360": 13
+      "KS360": 11
     },
     "src/karcytics_sdk/plugin/course_complete_overlay.py": {
       "KS310": 1

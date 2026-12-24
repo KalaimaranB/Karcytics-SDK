@@ -616,8 +616,6 @@ def test_plugin_base_coverage_extensions():
     assert isinstance(plugin.undo_history, UndoHistory)
     assert plugin.can_undo() is False
 
-    # Test fallback ResourceInspector during cleanup
-    # We trigger ImportError fallback by letting cleanup run naturally
     plugin.cleanup()
 
     # Test _apply_theme_styles children updates

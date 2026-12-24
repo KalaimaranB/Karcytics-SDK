@@ -45,6 +45,6 @@ The SDK is PySide6 only (LGPL; PyQt6 is GPL and incompatible with our license â€
 
 Every plugin panel splits into a `PluginBase` (QWidget, all UI/signals) and an `AnalysisBase` subclass (pure compute, no Qt imports) â€” the engine takes a frozen `PluginState` snapshot rather than reading live widget state, so it's thread-safe and independently unit-testable/headless-runnable. Don't put computation directly in a `PluginBase` method; put it in the paired `AnalysisBase`.
 
-`theme_fallback.py` exists because `karcytics.ui.theme` (the Hub's real theme engine) is only importable when a plugin runs in-process inside the Hub; an isolated plugin process falls back to it. Code in `plugin/` that touches theming should go through `Colors`/`theme_manager` re-exported at the top of the relevant module (see the `try/except ImportError` pattern in `plugin/base.py`), not import `karcytics.ui.theme` directly.
+Theming: a plugin always runs in its own process, so plugin-only code imports `Colors`/`Fonts`/`theme_manager` from `plugin/theme_fallback.py` (the Hub pushes its live colours there). SDK widgets the Hub also shows in its own windows (`plugin/components.py`) call `theme_fallback.resolve_theme()`, which returns the Hub's real theme inside the Hub's process. Never import `karcytics.*` directly: the SDK must not depend on the Hub (the doctor's KS201).
 
 See `docs/Architectural_Design.md` for the fuller rationale (decoupled UI/engine boundary, headless Qt testing setup, RAII cleanup for worker threads).

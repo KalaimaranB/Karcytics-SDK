@@ -13,25 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QWidget
 
-try:
-    from karcytics.ui.theme import Colors, theme_manager
-
-    _IN_PROCESS = True
-except ImportError:
-    # In an isolated plugin .venv, karcytics.ui.theme is never importable.
-    # theme_fallback provides the SDK's canonical fallback: Colors reads live
-    # (via DynamicColors) and theme_manager.theme_changed actually fires when
-    # the Hub pushes a new theme (see ui_daemon_runtime.py's theme_changed
-    # handler). Same pattern already used by components.py and cyto_character.py.
-    from .theme_fallback import Colors, theme_manager
-
-    _IN_PROCESS = False
-
 from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
 from .events import CentralEventBus
 from .history import UndoHistory
+from .runtime_services import diagnostics as _isolated_diagnostics
 from .signals import PluginSignals
 from .state import PluginState
+from .theme_fallback import Colors, theme_manager  # a plugin always runs isolated
 from .toast import STYLE_SUCCESS, STYLE_UPDATE, ToastManager
 from .worker_thread import OneShotWorkerThread
 
@@ -117,15 +105,9 @@ class PluginBase(QWidget):
         self._undo_history: UndoHistory[Any] | None = None
         self._undo_restore: Callable[[Any], None] | None = None
 
-        # Isolated plugins have no automatic route back to the Hub's
-        # diagnostics engine (in-process plugins get one for free via
-        # logger.exception() + the Hub's AutoReportHandler) — resolve the
-        # explicit forwarder only when actually running isolated.
-        self.crash_reporter: ICrashReporter | None = None
-        if not _IN_PROCESS:
-            from .runtime_services import diagnostics as _isolated_diagnostics
-
-            self.crash_reporter = _isolated_diagnostics
+        # A plugin runs in its own process, so crashes reach the Hub's
+        # diagnostics only through this forwarder.
+        self.crash_reporter: ICrashReporter | None = _isolated_diagnostics
 
         # Connect to global theme engine
         theme_manager.theme_changed.connect(self._apply_theme_styles)
@@ -304,40 +286,13 @@ class PluginBase(QWidget):
     # ── Resource Lifecycle (RAII) ────────────────────────────────────
 
     def cleanup(self) -> None:
-        """Automatic Resource Cleansing.
-
-        Uses ResourceInspector to break references to heavy objects in both
-        the plugin instance and its state. This helps the GC reclaim memory
-        immediately when a tab is closed.
-        """
-        try:
-            from karcytics.core.resource_inspector import ResourceInspector
-        except ImportError:
-
-            class ResourceInspector:
-                @staticmethod
-                def get_heavy_resources(*args, **kwargs):
-                    return []
-
-        # 0. Stop the autosave loop, if this plugin opted in — nothing left
+        """Stop the plugin's background work when its window closes."""
+        # Stop the autosave loop, if this plugin opted in — nothing left
         # to save once cleanup starts, and a toast firing after the window
         # closes has nothing sensible to anchor to.
         controller = getattr(self, "_workflow_autosave_controller", None)
         if controller is not None:
             controller.stop()
-
-        # 1. Clean PluginState
-        state = self.get_state()
-        if state:
-            heavy_in_state = ResourceInspector.get_heavy_resources(state)
-            for name, _ in heavy_in_state:
-                setattr(state, name, None)
-
-        # 2. Clean Plugin Instance attributes
-        heavy_in_instance = ResourceInspector.get_heavy_resources(self)
-        for name, _ in heavy_in_instance:
-            if name != "state":  # Don't wipe the state container itself
-                setattr(self, name, None)
 
         self.state_changed.emit()
         self.status_message.emit("Resources released.")

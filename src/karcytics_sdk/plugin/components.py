@@ -5,7 +5,6 @@ and maintain visual consistency across all plugins.
 """
 
 import os
-import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -31,27 +30,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from karcytics_sdk.plugin.theme_fallback import resolve_theme
 
-def _get_theme_tokens():
-    if "karcytics.ui.theme" in sys.modules:
-        tm = sys.modules["karcytics.ui.theme"]
-        return tm.Colors, tm.Fonts, tm.theme_manager
-    try:
-        from karcytics.ui.theme import Colors, Fonts, theme_manager
-
-        return Colors, Fonts, theme_manager
-    except ImportError:
-        from karcytics_sdk.plugin.theme_fallback import Colors, Fonts, theme_manager
-
-        return Colors, Fonts, theme_manager
-
-
-Colors, Fonts, theme_manager = _get_theme_tokens()
+Colors, Fonts, theme_manager = resolve_theme()
 
 
 def _connect_theme_signal(callback):
     global Colors, Fonts, theme_manager
-    Colors, Fonts, theme_manager = _get_theme_tokens()
+    Colors, Fonts, theme_manager = resolve_theme()
     theme_manager.theme_changed.connect(callback)
     callback()
 
@@ -105,7 +91,7 @@ def apply_global_sdk_styles() -> None:
 
     from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
 
-    Colors, Fonts, _ = _get_theme_tokens()
+    Colors, Fonts, _ = resolve_theme()
 
     # --- 0. Enforce Fusion Style Engine ---
     # macOS native style engine heavily ignores custom background colors for native containers (tooltips, dropdowns).
@@ -181,7 +167,7 @@ class BioButton(QPushButton):
 
     def _apply_theme_styles(self) -> None:
         global Colors, Fonts
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setProperty("variant", self.variant)
         self.style().unpolish(self)
         self.style().polish(self)
@@ -338,7 +324,7 @@ class BioToggleButton(QPushButton):
         self.style().unpolish(self)
         self.style().polish(self)
 
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
 
         css = f"""
             BioToggleButton {{
@@ -627,7 +613,7 @@ class BioComboBox(QComboBox):
     def _apply_theme_styles(self) -> None:
         from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
 
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         selection_text_color = get_contrast_text_color(Colors.ACCENT_PRIMARY)
         self.setStyleSheet(f"""
             QComboBox {{
@@ -729,7 +715,7 @@ class BioSpinBox(QSpinBox):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QSpinBox {{
                 background-color: {Colors.BG_MEDIUM};
@@ -750,7 +736,7 @@ class BioDoubleSpinBox(QDoubleSpinBox):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QDoubleSpinBox {{
                 background-color: {Colors.BG_MEDIUM};
@@ -770,7 +756,7 @@ class BioLineEdit(QLineEdit):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QLineEdit {{
                 background-color: {Colors.BG_MEDIUM};
@@ -791,7 +777,7 @@ class BioListWidget(QListWidget):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QListWidget {{
                 background-color: transparent;
@@ -836,7 +822,7 @@ class BioTableWidget(QTableWidget):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QTableWidget {{
                 background-color: transparent;
@@ -897,7 +883,7 @@ class BioProgressDialog(QProgressDialog):
         _connect_theme_signal(self._apply_theme_styles)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             QProgressDialog {{
                 background-color: {Colors.BG_DARK};
@@ -980,7 +966,7 @@ class BioFooter(QWidget):
         self.message_label.setText(text)
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         self.setStyleSheet(f"""
             BioFooter {{
                 background-color: {Colors.BG_DARKEST};
@@ -1008,7 +994,7 @@ class BioMenu(QMenu):
     def _apply_theme_styles(self) -> None:
         from karcytics_sdk.plugin.theme_fallback import get_contrast_text_color
 
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
         selection_text_color = get_contrast_text_color(Colors.ACCENT_PRIMARY)
         self.setStyleSheet(f"""
             QMenu {{
@@ -1084,7 +1070,7 @@ class WorkspaceSaveButton(QToolButton):
         self._apply_theme_styles()
 
     def _apply_theme_styles(self) -> None:
-        Colors, Fonts, _ = _get_theme_tokens()
+        Colors, Fonts, _ = resolve_theme()
 
         if self._is_dirty:
             color = Colors.ACCENT_PRIMARY

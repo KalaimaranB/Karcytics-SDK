@@ -19,13 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-try:
-    from karcytics.ui.theme import Colors, Fonts, theme_manager
-except ImportError:
-    # See base.py: theme_fallback is the SDK's canonical fallback for an
-    # isolated plugin .venv, where theme_changed actually fires on theme
-    # switches instead of silently dropping every connection.
-    from .theme_fallback import Colors, Fonts, theme_manager
+from .theme_fallback import Colors, Fonts, theme_manager  # a plugin always runs isolated
 
 
 class StepIndicator(QWidget):

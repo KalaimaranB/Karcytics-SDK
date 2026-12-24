@@ -1,20 +1,29 @@
-import pytest
+import sys
+from types import SimpleNamespace
 
-from karcytics_sdk.plugin.theme_fallback import Colors, DynamicColors, Fonts, theme_manager
-
-
-@pytest.mark.skip(
-    reason="Pre-existing, unrelated to Academy: Colors here delegates to the Hub's real "
-    "karcytics.ui.theme.Colors whenever that module is already importable (see "
-    "theme_fallback.py's own docstring) — true in this repo's shared dev venv (the Hub "
-    "installs karcytics-sdk as a plain editable dependency, not a separate .venv), where "
-    "the Hub's real ACCENT_PRIMARY (#2f81f7) wins over this fallback palette's own value. "
-    "A real isolated plugin .venv never has karcytics.ui.theme at all, so this path is "
-    "never taken there."
+from karcytics_sdk.plugin.theme_fallback import (
+    Colors,
+    DynamicColors,
+    Fonts,
+    resolve_theme,
+    theme_manager,
 )
+
+
 def test_theme_fallback_colors():
-    assert Colors.BG_DARKEST == "#0d1117"
-    assert Colors.ACCENT_PRIMARY == "#00bcd4"
+    """Without the Hub's theme loaded, colours come from the fallback palette."""
+    assert Colors.BG_DARKEST == DynamicColors.BG_DARKEST
+    assert Colors.ACCENT_PRIMARY == DynamicColors.ACCENT_PRIMARY
+
+
+def test_resolve_theme_outside_the_hub_gives_the_fallbacks():
+    assert resolve_theme() == (Colors, Fonts, theme_manager)
+
+
+def test_resolve_theme_inside_the_hub_gives_the_hubs_own(monkeypatch):
+    hub = SimpleNamespace(Colors=object(), Fonts=object(), theme_manager=object())
+    monkeypatch.setitem(sys.modules, "karcytics.ui.theme", hub)
+    assert resolve_theme() == (hub.Colors, hub.Fonts, hub.theme_manager)
 
 
 def test_theme_fallback_fonts():

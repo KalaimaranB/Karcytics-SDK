@@ -22,10 +22,10 @@ from .components import (
     BioHelpButton,
     BioToggleButton,
     _connect_theme_signal,
-    _get_theme_tokens,
 )
 from .params import Param
 from .preferences import PreferenceManagerProtocol
+from .theme_fallback import resolve_theme
 
 _ADVANCED_CLOSED = "Advanced settings ▸"
 _ADVANCED_OPEN = "Advanced settings ▾"
@@ -203,7 +203,7 @@ class ParamsForm(QWidget):
 
     def apply_theme(self) -> None:
         """Re-colour the plain Qt widgets (the Bio* ones restyle themselves)."""
-        colors, _, _ = _get_theme_tokens()
+        colors, _, _ = resolve_theme()
         for p in self._params:
             if p.kind == "bool":
                 self._widgets[p.key].setStyleSheet(f"color: {colors.FG_PRIMARY};")

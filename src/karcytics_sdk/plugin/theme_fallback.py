@@ -14,8 +14,10 @@ constructor argument — one canonical widget works correctly in both
 processes without either side needing to know which one it's in.
 """
 
+import importlib
 import sys
 import weakref
+from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
@@ -278,3 +280,22 @@ class _ThemeManagerProxy(QObject):
 theme_manager = _ThemeManagerProxy()
 # Built at import time, which can happen on the Hub's background plugin loader.
 move_to_gui_thread(theme_manager)
+
+
+_HUB_THEME = "karcytics.ui.theme"
+
+
+def resolve_theme() -> tuple[Any, Any, Any]:
+    """`(Colors, Fonts, theme_manager)`: the Hub's own inside the Hub's process, else this module's.
+
+    For SDK widgets the Hub shows in its own windows too (`components.py`), so
+    they follow the Hub's fonts and theme switches there. The proxies above
+    already defer colours to the Hub, but not fonts, and their own
+    `theme_changed` never fires on a Hub switch. A plugin always runs
+    isolated, so plugin-only code imports this module's names directly.
+    """
+    try:
+        hub = sys.modules.get(_HUB_THEME) or importlib.import_module(_HUB_THEME)
+    except ImportError:
+        return Colors, Fonts, theme_manager
+    return hub.Colors, hub.Fonts, hub.theme_manager
