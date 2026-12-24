@@ -539,3 +539,22 @@ def test_a_new_start_after_an_abort_is_not_cancelled(tmp_path):
 
     assert daemon._proc is not None and daemon._proc.poll() is None
     PluginUIDaemon.stop_instance(plugin_id)
+
+
+# -- is_running ---------------------------------------------------------------
+
+
+def test_is_running_follows_the_process_and_never_starts_it():
+    import subprocess
+    import sys
+
+    daemon = PluginUIDaemon("test_is_running_plugin")
+    assert daemon.is_running() is False  # registered, never started
+
+    daemon._proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert daemon.is_running() is True
+    finally:
+        daemon._proc.kill()
+        daemon._proc.wait()
+    assert daemon.is_running() is False

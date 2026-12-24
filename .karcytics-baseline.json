@@ -137,9 +137,9 @@
       "KS310": 9
     },
     "src/karcytics_sdk/plugin/daemon.py": {
-      "KS300": 1212,
+      "KS300": 1200,
       "KS310": 2,
-      "KS321": 4,
+      "KS321": 2,
       "KS343": 1,
       "KS360": 2
     },

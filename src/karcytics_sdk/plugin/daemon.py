@@ -162,6 +162,44 @@ def _build_worker_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _plugin_python(plugin_id: str) -> Path:
+    """Resolve python interpreter in plugin directory or fall back to sys.executable."""
+    plugin_dir = Path.home() / ".karcytics" / "plugins" / plugin_id
+    venv_dir = plugin_dir / ".venv"
+
+    candidates = []
+    if sys.platform == "win32":
+        candidates.append(venv_dir / "Scripts" / "python.exe")
+    else:
+        major, minor = sys.version_info.major, sys.version_info.minor
+        candidates.append(venv_dir / "bin" / f"python{major}.{minor}")
+        candidates.append(venv_dir / "bin" / "python3")
+
+    for c in candidates:
+        if c.exists():
+            return c
+
+    # No per-plugin interpreter found. Falling back to the Hub's own
+    # interpreter would run the plugin's (locally built, unsigned) native
+    # code *inside the Hub process* — defeating the isolation guarantee and,
+    # under a notarized macOS build with library validation enabled,
+    # crashing on the first unsigned .so load. In a shipped (frozen) build
+    # an installed module must have its own .venv; fail loudly instead of
+    # silently borrowing the Hub interpreter. Running from source keeps the
+    # fallback (the dev's own interpreter can load a plugin under test).
+    if getattr(sys, "frozen", False):
+        raise FileNotFoundError(
+            f"No .venv interpreter found for plugin '{plugin_id}' under {venv_dir}. "
+            "An installed module must run in its own environment; refusing to fall back "
+            "to the Hub interpreter."
+        )
+    return Path(sys.executable)
+
+
+def _alive(proc: subprocess.Popen | None) -> bool:
+    return proc is not None and proc.poll() is None
+
+
 class PluginDaemon(QObject):
     """Manages a long-lived worker process for a plugin via length-prefixed msgpack IPC."""
 
@@ -242,37 +280,8 @@ class PluginDaemon(QObject):
                 daemon.shutdown()
 
     def _resolve_plugin_python_executable(self) -> Path:
-        """Resolve python interpreter in plugin directory or fall back to sys.executable."""
-        plugin_dir = Path.home() / ".karcytics" / "plugins" / self.plugin_id
-        venv_dir = plugin_dir / ".venv"
-
-        candidates = []
-        if sys.platform == "win32":
-            candidates.append(venv_dir / "Scripts" / "python.exe")
-        else:
-            major, minor = sys.version_info.major, sys.version_info.minor
-            candidates.append(venv_dir / "bin" / f"python{major}.{minor}")
-            candidates.append(venv_dir / "bin" / "python3")
-
-        for c in candidates:
-            if c.exists():
-                return c
-
-        # No per-plugin interpreter found. Falling back to the Hub's own
-        # interpreter would run the plugin's (locally built, unsigned) native
-        # code *inside the Hub process* — defeating the isolation guarantee and,
-        # under a notarized macOS build with library validation enabled,
-        # crashing on the first unsigned .so load. In a shipped (frozen) build
-        # an installed module must have its own .venv; fail loudly instead of
-        # silently borrowing the Hub interpreter. Running from source keeps the
-        # fallback (the dev's own interpreter can load a plugin under test).
-        if getattr(sys, "frozen", False):
-            raise FileNotFoundError(
-                f"No .venv interpreter found for plugin '{self.plugin_id}' under {venv_dir}. "
-                "An installed module must run in its own environment; refusing to fall back "
-                "to the Hub interpreter."
-            )
-        return Path(sys.executable)
+        """The plugin's own .venv interpreter (see `_plugin_python`)."""
+        return _plugin_python(self.plugin_id)
 
     def _resolve_daemon_script(self) -> Path:
         """Resolve daemon_worker.py path if not explicitly supplied."""
@@ -298,6 +307,10 @@ class PluginDaemon(QObject):
 
         raise FileNotFoundError(f"Could not locate daemon worker script for plugin '{self.plugin_id}'.")
 
+    def is_running(self) -> bool:
+        """Whether the worker process is up now. Never starts it."""
+        return _alive(self._proc)
+
     def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Ensure worker subprocess is running and ready.
 
@@ -305,7 +318,7 @@ class PluginDaemon(QObject):
         `patience` is when it is given up on (see READY_PATIENCE_S).
         """
         with self._call_lock:
-            if self._proc and self._proc.poll() is None:
+            if self.is_running():
                 return
             self._start_process(timeout=timeout, patience=patience)
 
@@ -607,7 +620,7 @@ class PluginDaemon(QObject):
     def shutdown(self) -> None:
         """Shutdown the daemon gracefully."""
         with self._call_lock:
-            if self._proc and self._proc.poll() is None:
+            if self.is_running():
                 try:
                     self._send_frame({"method": "exit"})
                 except Exception:
@@ -800,37 +813,8 @@ class PluginUIDaemon(QObject):
                 daemon.shutdown()
 
     def _resolve_plugin_python_executable(self) -> Path:
-        """Resolve python interpreter in plugin directory or fall back to sys.executable."""
-        plugin_dir = Path.home() / ".karcytics" / "plugins" / self.plugin_id
-        venv_dir = plugin_dir / ".venv"
-
-        candidates = []
-        if sys.platform == "win32":
-            candidates.append(venv_dir / "Scripts" / "python.exe")
-        else:
-            major, minor = sys.version_info.major, sys.version_info.minor
-            candidates.append(venv_dir / "bin" / f"python{major}.{minor}")
-            candidates.append(venv_dir / "bin" / "python3")
-
-        for c in candidates:
-            if c.exists():
-                return c
-
-        # No per-plugin interpreter found. Falling back to the Hub's own
-        # interpreter would run the plugin's (locally built, unsigned) native
-        # code *inside the Hub process* — defeating the isolation guarantee and,
-        # under a notarized macOS build with library validation enabled,
-        # crashing on the first unsigned .so load. In a shipped (frozen) build
-        # an installed module must have its own .venv; fail loudly instead of
-        # silently borrowing the Hub interpreter. Running from source keeps the
-        # fallback (the dev's own interpreter can load a plugin under test).
-        if getattr(sys, "frozen", False):
-            raise FileNotFoundError(
-                f"No .venv interpreter found for plugin '{self.plugin_id}' under {venv_dir}. "
-                "An installed module must run in its own environment; refusing to fall back "
-                "to the Hub interpreter."
-            )
-        return Path(sys.executable)
+        """The plugin's own .venv interpreter (see `_plugin_python`)."""
+        return _plugin_python(self.plugin_id)
 
     def _resolve_daemon_script(self) -> Path:
         """Resolve ui_daemon.py path if not explicitly supplied.
@@ -866,6 +850,10 @@ class PluginUIDaemon(QObject):
 
         raise FileNotFoundError(f"Could not locate UI daemon script for plugin '{self.plugin_id}'.")
 
+    def is_running(self) -> bool:
+        """Whether the worker process is up now. Never starts it."""
+        return _alive(self._proc)
+
     def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Ensure the worker subprocess is running, ready, and being read from.
 
@@ -874,7 +862,7 @@ class PluginUIDaemon(QObject):
         it is given up on. See READY_PATIENCE_S.
         """
         with self._start_lock:
-            if self._proc and self._proc.poll() is None:
+            if self.is_running():
                 return
             self._start_process(timeout=timeout, patience=patience)
 
@@ -1203,7 +1191,7 @@ class PluginUIDaemon(QObject):
         """
         self._abort_start.set()  # don't wait out a slow start; it's being shut down anyway
         with self._start_lock:
-            if self._proc and self._proc.poll() is None:
+            if self.is_running():
                 try:
                     self._send_frame({"kind": "request", "request_id": -1, "method": "exit", "kwargs": {}})
                 except Exception:
