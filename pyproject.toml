@@ -136,6 +136,14 @@ convention = "google"
 "src/karcytics_sdk/plugin/course_complete_overlay.py" = ["PLR2004"]
 "src/karcytics_sdk/plugin/academy_driver.py" = ["C901"]
 "src/karcytics_sdk/plugin/academy_window.py" = ["PLR2004", "PLR0915"]
+# The Academy roadmap map, moved from the Hub (karcytics/ui/components/roadmap): its numbers are
+# drawing geometry and easing thresholds (pixels, radii, fade cut-offs), and the painter's helpers
+# take the painter plus the shape they draw. Splitting them for the thresholds would only scatter
+# one drawing over several functions.
+"src/karcytics_sdk/plugin/roadmap/*" = ["PLR2004"]
+"src/karcytics_sdk/plugin/roadmap/paint.py" = ["PLR2004", "PLR0913", "PLR0917"]
+"src/karcytics_sdk/plugin/roadmap/detail.py" = ["PLR2004", "PLR0913"]  # add_icon_text: keyword styling
+"src/karcytics_sdk/plugin/roadmap/layout.py" = ["PLR2004", "C901"]  # _columns: one prerequisite walk
 # Deprecated Gel & Blot band-image code, removed in 4.0 (see its docstring):
 # its thresholds are tuned band-detection values, not worth renaming now.
 "src/karcytics_sdk/contrib/image_utils.py" = ["C901", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004"]
