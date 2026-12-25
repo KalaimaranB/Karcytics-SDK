@@ -24,7 +24,30 @@ roadmap = Roadmap("my.expert", "My Expert", "my_module", stages=(trunk, track), 
 - `with_courses(roadmap, courses)` fills each ready course node's title, description, time and badge from its `Course`, so they are written once.
 - `with_icons(roadmap, folder)` (`karcytics_sdk.academy.icons`) inlines each named icon from a folder of small SVGs; `check_icon()` admits only plain SVG.
 - `write_manifest()` writes `academy/roadmaps.json` into the package, and the plugin manifest names it with `academy_roadmaps` in `[tool.karcytics.plugin]`. Keep it in step with the code with a test that regenerates and compares it.
-- `read_progress()` and `evaluate()` turn the learner's `progress.json` into node states (done, in progress, available, locked, planned) and stage states (locked, open, complete).
+- `read_progress()` and `evaluate()` turn the learner's `progress.json` into node states (done, in progress, available, locked, planned) and stage states (locked, open, complete). Progress lives in `karcytics_sdk.academy.progress`; `roadmaps` re-exports it.
+
+### Details: the longer story
+
+A node's `description` is its pitch. Its `details` (`karcytics_sdk.academy.details`) say the rest, as sections the Hub's side panel draws in order: the question the stage or course investigates, its goal, the theory, what it teaches in the software, its data, where it fits the story. A roadmap and a stage can have details too.
+
+```python
+from karcytics_sdk.academy.details import Detail, with_details
+
+DETAILS = {
+    "trunk": (Detail("question", "Which organ did each mystery sample come from?"),),
+    "course_1": (
+        Detail("goal", "Read the data as measurements."),
+        Detail("theory", items=("Scatter: size and complexity", "Spillover from overlapping emission")),
+        Detail("data", "Ten tubes from one LSRII run.", title="The MICB 323 set"),
+    ),
+}
+roadmap = with_details(roadmap, DETAILS)
+```
+
+- A section is a `kind` (`question`, `goal`, `story`, `theory`, `skills`, `data`, `note`), an optional `title` (otherwise the kind's heading), and a paragraph (`text`), a list of points (`items`), or both. All plain text.
+- Keep the words in their own file, by id, and add them with `with_details`: the roadmap's shape stays short to read, and an id that doesn't exist raises instead of dropping the words. `Node(..., details=(...))` inline works too.
+- Limits: 16 sections each, 24 points in a section, 2,000 characters in a paragraph or point. A bad section fails when the manifest is written, not in the Hub.
+- A kind the Hub doesn't know is drawn as a note, and a manifest with no details has no `details` key, so old and new Hubs and modules read each other's manifests.
 
 ## Challenges
 

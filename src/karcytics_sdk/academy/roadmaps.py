@@ -20,16 +20,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
 from ._fields import RoadmapError, _choice, _icon, _ids, _text, _whole
+from .details import Detail, detail_problems, details_field, read_details
+from .progress import Progress as Progress
+from .progress import academy_dir as academy_dir
+from .progress import progress_path as progress_path
+from .progress import read_progress as read_progress
 
 FORMAT = 1
 MANIFEST_KEY = "academy_roadmaps"  # in [tool.karcytics.plugin]: the manifest's path in the module
 MAX_MANIFEST_BYTES = 1_000_000  # a manifest is a few KB; anything this big is not one
-MAX_PROGRESS_BYTES = 5_000_000
 MAX_NEEDS_DEPTH = 8
 
 NodeKind = Literal["course", "challenge"]
@@ -118,6 +122,7 @@ class Node:
     code: str = ""  # a short label for the map, e.g. "F1" or "BX2"
     short: str = ""  # the name on the map when it is zoomed out, two or three words
     icon: str = ""  # SVG markup (see karcytics_sdk.academy.icons); the map falls back to ``code``
+    details: tuple[Detail, ...] = ()  # the longer story, in sections (see .details)
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON form."""
@@ -135,6 +140,7 @@ class Node:
             "code": self.code,
             "short": self.short,
             "icon": self.icon,
+            **details_field(self.details),
         }
 
     @classmethod
@@ -156,6 +162,7 @@ class Node:
             code=_text(data.get("code"), "node code"),
             short=_text(data.get("short"), "node short name"),
             icon=_icon(data.get("icon"), "node icon"),
+            details=read_details(data.get("details"), "node details"),
         )
 
 
@@ -174,6 +181,7 @@ class Stage:
     badge_icon: str = ""
     icon: str = ""  # SVG markup for the stage's header
     art: str = ""  # SVG markup drawn faintly behind the stage, like a texture
+    details: tuple[Detail, ...] = ()
 
     @property
     def rule(self) -> Needs:
@@ -194,6 +202,7 @@ class Stage:
             "badge_icon": self.badge_icon,
             "icon": self.icon,
             **({"art": self.art} if self.art else {}),
+            **details_field(self.details),
         }
 
     @classmethod
@@ -217,6 +226,7 @@ class Stage:
             badge_icon=_text(data.get("badge_icon"), "stage badge icon"),
             icon=_icon(data.get("icon"), "stage icon"),
             art=_icon(data.get("art"), "stage art"),
+            details=read_details(data.get("details"), "stage details"),
         )
 
 
@@ -232,6 +242,7 @@ class Roadmap:
     badge: str = ""
     badge_icon: str = ""
     icon: str = ""  # SVG markup for the roadmap's trophy
+    details: tuple[Detail, ...] = ()
 
     def nodes(self) -> list[Node]:
         """Every node, stage by stage."""
@@ -266,15 +277,17 @@ class Roadmap:
         out += [f"node id '{i}' is used twice" for i in sorted({i for i in node_ids if node_ids.count(i) > 1})]
         out += [f"stage id '{i}' is used twice" for i in sorted({i for i in stage_ids if stage_ids.count(i) > 1})]
         known_nodes, known_stages = set(node_ids), set(stage_ids)
+        out += detail_problems(self.id, self.details)
         for stage in self.stages:
             out += [f"stage '{stage.id}' needs unknown stage '{r}'" for r in stage.requires if r not in known_stages]
             rule_ids = stage.rule.ids()
             out += [f"stage '{stage.id}' completes on unknown node '{i}'" for i in sorted(rule_ids - known_nodes)]
-            out += _rule_problems(stage.id, stage.rule)
+            out += _rule_problems(stage.id, stage.rule) + detail_problems(stage.id, stage.details)
             for node in stage.nodes:
                 out += [f"node '{node.id}' needs unknown node '{r}'" for r in node.requires if r not in known_nodes]
                 if not node.title:
                     out.append(f"node '{node.id}' has no title")
+                out += detail_problems(node.id, node.details)
         out += _cycles("node", {n.id: n.requires for n in self.nodes()})
         out += _cycles("stage", {s.id: s.requires for s in self.stages})
         return out
@@ -290,6 +303,7 @@ class Roadmap:
             "badge": self.badge,
             "badge_icon": self.badge_icon,
             "icon": self.icon,
+            **details_field(self.details),
         }
 
     @classmethod
@@ -309,6 +323,7 @@ class Roadmap:
             badge=_text(data.get("badge"), "roadmap badge"),
             badge_icon=_text(data.get("badge_icon"), "roadmap badge icon"),
             icon=_icon(data.get("icon"), "roadmap icon"),
+            details=read_details(data.get("details"), "roadmap details"),
         )
 
 
@@ -419,71 +434,6 @@ def manifest_path(module_root: Path, plugin_manifest: Mapping[str, Any]) -> Path
     return path
 
 
-# ── Progress ──────────────────────────────────────────────────────────────────
-
-
-def academy_dir(module_id: str) -> Path:
-    """The folder a module's Academy keeps its progress in."""
-    return Path.home() / ".karcytics" / "plugin_configs" / module_id / "academy"
-
-
-def progress_path(module_id: str) -> Path:
-    """A module's Academy progress file (written by ``AcademyManager``)."""
-    return academy_dir(module_id) / "progress.json"
-
-
-@dataclass(frozen=True)
-class Progress:
-    """What a learner has done in one module's Academy."""
-
-    completed: frozenset[str] = frozenset()
-    fractions: Mapping[str, float] = field(default_factory=dict)  # unfinished attempts, 0–1
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> Progress:
-        """Read ``AcademyManager``'s progress data. Unknown or malformed parts are skipped."""
-        done: set[str] = {c for c in data.get("completed_courses", []) or [] if isinstance(c, str)}
-        done |= {b["id"] for b in data.get("badges", []) or [] if isinstance(b, dict) and isinstance(b.get("id"), str)}
-        challenges = data.get("challenges", {})
-        if isinstance(challenges, dict):
-            done |= {k for k, v in challenges.items() if isinstance(v, dict) and v.get("solved") is True}
-        fractions: dict[str, float] = {}
-        in_progress = data.get("in_progress", {})
-        if isinstance(in_progress, dict):
-            for course_id, attempt in in_progress.items():
-                fraction = _attempt_fraction(attempt)
-                if fraction is not None and course_id not in done:
-                    fractions[course_id] = fraction
-        if isinstance(challenges, dict):
-            for challenge_id, entry in challenges.items():
-                fraction = _challenge_fraction(entry)
-                if fraction is not None and challenge_id not in done:
-                    fractions[challenge_id] = fraction
-        return cls(frozenset(done), fractions)
-
-
-def _challenge_fraction(entry: Any) -> float | None:
-    """How far an unsolved challenge got: solved tasks over its tasks, or None if none solved."""
-    if not isinstance(entry, Mapping):
-        return None
-    total, tasks = entry.get("total"), entry.get("tasks")
-    if not isinstance(total, int) or isinstance(total, bool) or total <= 0 or not isinstance(tasks, Mapping):
-        return None
-    solved = sum(1 for t in tasks.values() if isinstance(t, Mapping) and t.get("solved") is True)
-    return min(solved / total, 0.99) if solved else None
-
-
-def read_progress(path: Path) -> Progress:
-    """A module's Academy progress, or no progress if the file is missing or unreadable."""
-    try:
-        if path.stat().st_size > MAX_PROGRESS_BYTES:
-            return Progress()
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return Progress()
-    return Progress.from_dict(data) if isinstance(data, dict) else Progress()
-
-
 # ── Evaluation ────────────────────────────────────────────────────────────────
 
 
@@ -552,15 +502,6 @@ def _node_state(node: Node, stage_state: StageState, done: set[str], fraction: f
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def _attempt_fraction(attempt: Any) -> float | None:
-    if not isinstance(attempt, dict):
-        return None
-    number, total = attempt.get("step_number"), attempt.get("step_total")
-    if not isinstance(number, int | float) or not isinstance(total, int | float) or total <= 0:
-        return None
-    return max(0.0, min(0.99, float(number) / float(total)))  # never "done" while unfinished
 
 
 def _rule_problems(stage_id: str, rule: Needs) -> list[str]:
