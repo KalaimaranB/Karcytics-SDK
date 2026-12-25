@@ -24,6 +24,7 @@ from PySide6.QtCore import QObject, QRect, QTimer
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from .academy import AcademyManager
+from .challenge_panel import academy_context, open_challenge
 from .tutorial_highlight import TutorialHighlight
 from .tutorial_models import (
     ActionStep,
@@ -645,19 +646,8 @@ def _scroll_into_view(widgets: list[QWidget]) -> None:
 
 
 # ── Generic Academy launch — shared by any isolated plugin's own UI trigger ──
-#
-# Originally private to `ui_daemon_runtime.py`'s Help-menu wiring. Promoted
-# here, public, so a plugin can drive its own additional entry points (a
-# toolbar button via `components.AcademyButton`, a ribbon action, ...)
-# through the exact same path instead of each plugin re-implementing it.
-# `ui_daemon_runtime.py`'s Help > Academy action now calls straight through
-# to `open_academy()` below.
-
-
-def _academy_context(panel: QWidget) -> Any:
-    """The panel's `academy_context()`, for a panel that is a PluginBase (others have none)."""
-    provider = getattr(panel, "academy_context", None)
-    return provider() if callable(provider) else None
+# Public so a plugin's own entry points (`components.AcademyButton`, a ribbon
+# action) take the same path as the Help > Academy menu: `open_academy()`.
 
 
 def academy_next_step(academy_manager: AcademyManager, panel: QWidget) -> None:
@@ -683,7 +673,7 @@ def academy_next_step(academy_manager: AcademyManager, panel: QWidget) -> None:
 
     if step and isinstance(step, VerificationStep) and step.allow_interaction:
         app_state = getattr(panel, "state", None)
-        if step.validator and step.validator.check(app_state, _academy_context(panel)):
+        if step.validator and step.validator.check(app_state, academy_context(panel)):
             academy_manager.next_step(step.on_success_step_id)
         elif step.on_fail_step_id:
             academy_manager.next_step(step.on_fail_step_id)
@@ -729,7 +719,7 @@ def build_academy_overlay(window: QWidget, panel: QWidget) -> TutorialOverlay:
         overlay,
         panel,
         state_provider=lambda: getattr(panel, "state", None),
-        context_provider=lambda: _academy_context(panel),
+        context_provider=lambda: academy_context(panel),
     )
     return overlay
 
@@ -744,18 +734,14 @@ def show_academy_overlay(window: QWidget, panel: QWidget) -> TutorialOverlay:
 
 
 def open_academy(window: QWidget, panel: QWidget) -> None:
-    """Opens this plugin's Academy course catalogue for `panel`.
+    """Opens this plugin's Academy catalogue (courses, challenges, badges) for `panel`.
 
-    The single shared entry point for triggering this plugin's own
-    `AcademyManager` UI — used by an isolated window's Help > Academy menu
-    action and by any in-panel trigger a plugin adds itself (e.g.
-    `components.AcademyButton` dropped into a toolbar). Shows
-    `AcademyCatalogWindow` — the same course-picker (cards, progress,
-    badges) the pre-isolation Hub showed — rather than silently jumping
-    into a course; picking one there starts it and raises the
-    `TutorialOverlay`. `window` just needs to tolerate two extra attributes
-    being stashed on it (`_academy_overlay`, `_academy_driver`) — a
-    `QMainWindow` in practice, but nothing here requires it.
+    The single entry point for the plugin's own Academy UI: the Help > Academy
+    menu and any in-panel trigger (e.g. `components.AcademyButton`). Picking a
+    course starts it and raises the `TutorialOverlay`; picking a challenge
+    opens its panel (`challenge_panel.open_challenge`). A panel offering
+    `academy_roadmaps()` gets each course tagged with its roadmap track.
+    `window` keeps the overlay and its driver as attributes (any QWidget).
     """
     from .academy_window import AcademyCatalogWindow
     from .dialogs import show_info
@@ -763,7 +749,7 @@ def open_academy(window: QWidget, panel: QWidget) -> None:
 
     plugin_id = os.environ.get("KARCYTICS_PLUGIN_ID", "unknown")
     courses = tutorial_manager.get_courses_for_module(plugin_id)
-    if not courses:
+    if not courses and not tutorial_manager.challenges.for_module(plugin_id):
         show_info(window, "Karcytics Academy", "No courses are available for this module yet.")
         return
 
@@ -784,10 +770,13 @@ def open_academy(window: QWidget, panel: QWidget) -> None:
         else:
             _start(course_id)
 
+    roadmaps = getattr(panel, "academy_roadmaps", None)  # optional: tags each course with its track
     dialog = AcademyCatalogWindow(tutorial_manager, plugin_id, _start, parent=window, on_resume_course=_resume)
+    dialog.offer_challenges(lambda challenge_id: open_challenge(panel, challenge_id))
+    if callable(roadmaps):
+        dialog.set_roadmaps(roadmaps())
     dialog.exec()
-    # The catalogue's "Show Cyto character" checkbox may have been flipped
-    # with a course already on screen.
+    # Its "Show Cyto character" box may have changed with a course on screen.
     overlay = getattr(window, "_academy_overlay", None)
     if overlay is not None:
         overlay.refresh_character()

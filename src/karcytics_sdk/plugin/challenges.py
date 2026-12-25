@@ -25,6 +25,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -242,16 +243,40 @@ class TaskRecord:
 
 
 class ChallengeLog:
-    """Where the learner stands on every challenge of a module (``progress.json``'s ``challenges``).
+    """The challenges the Academy knows, and where the learner stands on each.
 
-    Each change calls ``on_change`` (the Academy saves its progress there), so a caller never
-    has to remember to save.
+    Modules ``register`` their challenges at start-up, as they register courses. The learner's
+    record is ``progress.json``'s ``challenges`` block; each change calls ``on_change`` (the
+    Academy saves its progress there), so a caller never has to remember to save. Solving every
+    task of a challenge earns its badge, kept in the same record.
     """
 
     def __init__(self, data: Any = None, on_change: Callable[[], None] | None = None) -> None:
         self._on_change = on_change
         self._entries: dict[str, dict[str, Any]] = {}
+        self._known: dict[str, tuple[str, Challenge]] = {}  # challenge id -> (module id, challenge)
         self.load(data)
+
+    def register(self, module_id: str, challenge: Challenge) -> None:
+        """Make a module's challenge known (an id already known is replaced)."""
+        self._known[challenge.id] = (module_id, challenge)
+
+    def for_module(self, module_id: str) -> list[Challenge]:
+        """A module's challenges, in the order they were registered."""
+        return [c for m, c in self._known.values() if m == module_id]
+
+    def get(self, challenge_id: str) -> Challenge | None:
+        """A known challenge by id."""
+        found = self._known.get(challenge_id)
+        return found[1] if found else None
+
+    def badges(self) -> list[dict[str, str]]:
+        """The badges earned by solving challenges: id, label and when."""
+        return [
+            {"id": cid, "label": e["badge"], "earned_at": e.get("solved_at", "")}
+            for cid, e in self._entries.items()
+            if e.get("badge") and self.solved(cid)
+        ]
 
     def load(self, data: Any) -> None:
         """Replace what is known with ``data`` (the saved block); malformed parts are dropped."""
@@ -271,6 +296,7 @@ class ChallengeLog:
             self._entries[challenge_id] = {
                 "total": total if isinstance(total, int) and not isinstance(total, bool) and total > 0 else 0,
                 "tasks": records,
+                **{k: v for k in ("badge", "solved_at") if isinstance(v := entry.get(k), str) and v},
             }
 
     def to_dict(self) -> dict[str, Any]:
@@ -280,6 +306,7 @@ class ChallengeLog:
                 "solved": self.solved(challenge_id),
                 "total": entry["total"],
                 "tasks": {k: r.to_dict() for k, r in entry["tasks"].items()},
+                **{k: entry[k] for k in ("badge", "solved_at") if k in entry},
             }
             for challenge_id, entry in self._entries.items()
         }
@@ -312,6 +339,11 @@ class ChallengeLog:
             record.solved = True
         elif not record.solved:
             record.attempts += 1
+        entry = self._entries[challenge.id]
+        if self.solved(challenge.id) and "solved_at" not in entry:
+            entry["solved_at"] = datetime.now(UTC).isoformat()
+            if challenge.badge_reward:
+                entry["badge"] = challenge.badge_reward
         self._changed()
         return TaskRecord(**vars(record))
 

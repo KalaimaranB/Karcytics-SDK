@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from PySide6.QtCore import QPointF, Qt, QTimer
@@ -45,6 +45,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..academy.roadmaps import Roadmap
+from .academy_challenge_cards import challenge_section, track_tag_label, track_tags
 from .plugin_theme import Colors, Fonts, theme_manager
 
 _COURSE_COMPLETE_PROGRESS = 100.0
@@ -97,15 +99,14 @@ class AcademyCatalogWindow(QDialog):
         self.tutorial_manager = tutorial_manager
         self.module_id = module_id
         self._on_start_course = on_start_course
-        # Called with (course_id, attempt) for a card's "Resume Course" — the
-        # latest unfinished attempt `AcademyManager.get_in_progress()` keeps.
-        self._on_resume_course = on_resume_course
+        self._on_resume_course = on_resume_course  # (course_id, AcademyManager.get_in_progress())
+        self._on_open_challenge: Callable[[str], None] | None = None  # see offer_challenges()
+        self._tags: dict[str, str] = {}  # course id -> "Spectral track · B2", see set_roadmaps()
 
         self.setWindowTitle(f"Karcytics Academy - {module_id.replace('_', ' ').title()} Courses")
         self.setMinimumSize(800, 500)
 
-        # Open at 75 % of the available screen area (capped at 1200 × 850)
-        # so course text and cards are never clipped on first show.
+        # 75 % of the screen (at most 1200 × 850), so cards are never clipped on first show.
         screen = QGuiApplication.primaryScreen()
         if screen is not None:
             avail = screen.availableGeometry()
@@ -247,43 +248,8 @@ class AcademyCatalogWindow(QDialog):
             if item is not None and (widget := item.widget()) is not None:
                 widget.deleteLater()
 
-        badges = getattr(self.tutorial_manager, "badges", [])
-        if badges:
-            badges_lbl = QLabel("🏆 Earned Badges")
-            theme_manager.apply_style(
-                badges_lbl,
-                f"color: {Colors.ACCENT_WARNING}; font-size: {Fonts.SIZE_LARGE}px;"
-                f" font-weight: bold; padding-top: 10px;",
-            )
-            self.cards_layout.addWidget(badges_lbl)
-
-            badges_container = QWidget()
-            badges_layout = QHBoxLayout(badges_container)
-            badges_layout.setContentsMargins(0, 0, 0, 0)
-            badges_layout.setSpacing(10)
-
-            # Use a set to avoid duplicates if any.
-            unique_badges = set()
-            for b in badges:
-                if isinstance(b, dict):
-                    icon = b.get("icon", "🏅")
-                    label = b.get("label", b.get("id", "Badge"))
-                    unique_badges.add(f"{icon} {label}")
-                else:
-                    unique_badges.add(str(b))
-
-            for b_text in sorted(unique_badges):
-                b_lbl = QLabel(b_text)
-                theme_manager.apply_style(
-                    b_lbl,
-                    f"background-color: {Colors.BG_DARK}; color: {Colors.FG_PRIMARY};"
-                    f" border: 1px solid {Colors.ACCENT_WARNING}; border-radius: 8px;"
-                    f" padding: 8px 16px; font-size: {Fonts.SIZE_NORMAL}px; font-weight: bold;",
-                )
-                badges_layout.addWidget(b_lbl)
-            badges_layout.addStretch()
-            self.cards_layout.addWidget(badges_container)
-            self.cards_layout.addSpacing(20)
+        challenges = getattr(self.tutorial_manager, "challenges", None)
+        self._add_badges([*getattr(self.tutorial_manager, "badges", []), *(challenges.badges() if challenges else [])])
 
         courses = self.tutorial_manager.get_courses_for_module(self.module_id)
         if not courses:
@@ -297,8 +263,78 @@ class AcademyCatalogWindow(QDialog):
         else:
             for course in courses:
                 self.cards_layout.addWidget(self._create_course_card(course))
+        if challenges is not None and self._on_open_challenge is not None:
+            section = challenge_section(challenges, self.module_id, self._open_challenge, self._tags)
+            if section is not None:
+                self.cards_layout.addWidget(section)
 
         self.cards_layout.addStretch()
+
+    def set_roadmaps(self, roadmaps: Iterable[Roadmap]) -> None:
+        """Tag each course card with its place on these roadmaps ("Spectral track · B2")."""
+        self._tags = track_tags(roadmaps)
+        self._populate_courses()
+
+    def offer_challenges(self, on_open: Callable[[str], None]) -> None:
+        """Show the module's challenges; a card's Start/Continue closes the catalog and calls ``on_open``."""
+        self._on_open_challenge = on_open
+        self._populate_courses()
+
+    def _add_badges(self, badges: list[Any]) -> None:
+        if not badges:
+            return
+        badges_lbl = QLabel("🏆 Earned Badges")
+        theme_manager.apply_style(
+            badges_lbl,
+            f"color: {Colors.ACCENT_WARNING}; font-size: {Fonts.SIZE_LARGE}px; font-weight: bold; padding-top: 10px;",
+        )
+        self.cards_layout.addWidget(badges_lbl)
+
+        badges_container = QWidget()
+        badges_layout = QHBoxLayout(badges_container)
+        badges_layout.setContentsMargins(0, 0, 0, 0)
+        badges_layout.setSpacing(10)
+
+        # Use a set to avoid duplicates if any.
+        unique_badges = set()
+        for b in badges:
+            if isinstance(b, dict):
+                icon = b.get("icon", "🏅")
+                label = b.get("label", b.get("id", "Badge"))
+                unique_badges.add(f"{icon} {label}")
+            else:
+                unique_badges.add(str(b))
+
+        for b_text in sorted(unique_badges):
+            b_lbl = QLabel(b_text)
+            theme_manager.apply_style(
+                b_lbl,
+                f"background-color: {Colors.BG_DARK}; color: {Colors.FG_PRIMARY};"
+                f" border: 1px solid {Colors.ACCENT_WARNING}; border-radius: 8px;"
+                f" padding: 8px 16px; font-size: {Fonts.SIZE_NORMAL}px; font-weight: bold;",
+            )
+            badges_layout.addWidget(b_lbl)
+        badges_layout.addStretch()
+        self.cards_layout.addWidget(badges_container)
+        self.cards_layout.addSpacing(20)
+
+    def _course_title(self, course: Any) -> QWidget:
+        title = QLabel(course.title)
+        theme_manager.apply_style(
+            title,
+            f"color: {Colors.FG_PRIMARY}; font-size: {Fonts.SIZE_LARGE}px; font-weight: bold; background: transparent;",
+        )
+        tag = self._tags.get(course.id)
+        if not tag:
+            return title
+        row = QWidget()
+        theme_manager.apply_style(row, "background: transparent;")
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(title)
+        layout.addWidget(track_tag_label(tag))
+        layout.addStretch()
+        return row
 
     def _create_course_card(self, course: Any) -> QWidget:
         card = QFrame()
@@ -327,12 +363,7 @@ class AcademyCatalogWindow(QDialog):
         info_layout = QVBoxLayout()
         info_layout.setSpacing(8)
 
-        title = QLabel(course.title)
-        theme_manager.apply_style(
-            title,
-            f"color: {Colors.FG_PRIMARY}; font-size: {Fonts.SIZE_LARGE}px; font-weight: bold; background: transparent;",
-        )
-        info_layout.addWidget(title)
+        info_layout.addWidget(self._course_title(course))
 
         if getattr(course, "description", None):
             desc = QLabel(course.description)
@@ -524,6 +555,11 @@ class AcademyCatalogWindow(QDialog):
             return
         self.accept()
         self._on_resume_course(course_id, attempt)
+
+    def _open_challenge(self, challenge_id: str) -> None:
+        self.accept()
+        if self._on_open_challenge is not None:
+            self._on_open_challenge(challenge_id)
 
     def _start_course(self, course_id: str) -> None:
         self._on_start_course(course_id)

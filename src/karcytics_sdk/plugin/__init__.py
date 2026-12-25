@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from .agent_policy import AgentPolicy
     from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
     from .base import PluginBase
+    from .challenge_panel import ChallengePanel, open_challenge, show_challenge
     from .citation_widgets import CitationLabel, CitationsPanel
     from .citations import Citation, MethodStep
     from .components import (
@@ -155,6 +156,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     ),
     ".academy_lock_card": ("AcademyLockCard", "LockCardContent"),
     ".academy_window": ("AcademyCatalogWindow",),
+    ".challenge_panel": ("ChallengePanel", "open_challenge", "show_challenge"),
     ".analysis": ("AnalysisBase", "AnalysisRunnable", "AnalysisWorker"),
     ".base": ("PluginBase",),
     ".citation_widgets": ("CitationLabel", "CitationsPanel"),
@@ -334,6 +336,9 @@ __all__ = [
     "build_academy_overlay",
     "open_academy",
     "show_academy_overlay",
+    "ChallengePanel",
+    "open_challenge",
+    "show_challenge",
     "tutorial_manager",
     "TutorialOverlay",
     "CytoWidget",

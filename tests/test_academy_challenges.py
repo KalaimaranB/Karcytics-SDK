@@ -140,3 +140,26 @@ def test_the_log_round_trips_and_shrugs_off_damage() -> None:
     assert damaged.solved_tasks("ch") == set() and not damaged.solved("ch") and not damaged.started("bad")
     log.reset("ch")
     assert not log.started("ch")
+
+
+def test_the_log_is_the_registry_of_each_modules_challenges() -> None:
+    log = ChallengeLog()
+    first, second = _challenge(), _challenge()
+    second.id = "b"
+    log.register("flow", first)
+    log.register("other", second)
+    assert log.for_module("flow") == [first]
+    assert log.get("b") is second and log.get("ch") is first
+    assert log.get("missing") is None
+
+
+def test_solving_every_task_keeps_the_badge_and_when_it_came() -> None:
+    log = ChallengeLog()
+    challenge = _challenge(badge_reward="Sharp eyes")
+    for task in challenge.tasks:
+        assert log.badges() == []
+        log.record_attempt(challenge, task.id, ok=True)
+    [badge] = log.badges()
+    assert badge["id"] == challenge.id and badge["label"] == "Sharp eyes" and badge["earned_at"]
+    again = ChallengeLog(log.to_dict())
+    assert again.badges() == [badge]

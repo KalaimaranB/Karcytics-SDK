@@ -54,7 +54,26 @@ CHALLENGE = Challenge(
 
 Bands come from the spread of several sensible reference solutions, because learners' gates differ; never from one run. Hints are revealed one at a time; after `reveal_after` wrong attempts the learner may see the explanation, which does not solve the task.
 
-`AcademyManager.challenges` is the `ChallengeLog`: it records attempts (`record_attempt`), hints (`record_hint`) and reveals (`reveal`), and saves itself into `progress.json`'s `challenges` block. `Progress` reads that block, so a solved challenge is done on a roadmap and a part-solved one shows its share.
+`AcademyManager.challenges` is the `ChallengeLog`. A module registers its challenges there at start-up, as it registers courses:
+
+```python
+from karcytics_sdk.plugin.runtime_services import tutorial_manager
+
+tutorial_manager.challenges.register("my_module", CHALLENGE)
+```
+
+The log records attempts (`record_attempt`), hints (`record_hint`) and reveals (`reveal`), keeps the badge and when it was earned once every task is solved (`badges()`), and saves itself into `progress.json`'s `challenges` block. `Progress` reads that block, so a solved challenge is done on a roadmap and a part-solved one shows its share.
+
+### Running a challenge
+
+The Academy catalog (`open_academy`) lists a module's challenges under its courses, with Start, Continue or Revisit. Picking one calls `open_challenge(panel, challenge_id)` (`karcytics_sdk.plugin.challenge_panel`):
+
+- If the module's panel has `start_academy_challenge(challenge_id)`, that runs first: the module sets up the workspace (a workflow, the challenge's data) and then calls `show_challenge(panel, challenge_id)`.
+- Otherwise the challenge panel opens straight away.
+
+The `ChallengePanel` floats over the module panel; the learner drags it by its header or folds it to the header, so the workspace underneath stays usable. It shows the brief, "n of m solved", and a card per task with Check, Hint (one at a time) and, after enough wrong answers, Show explanation. `StateCheck` tasks read the panel's `state` and `academy_context()`, as course validators do. Everything is written to the log as it happens, so closing the panel loses nothing; when the last task is solved the panel shows the badge and emits `completed`.
+
+A panel that also offers `academy_roadmaps()` (returning its `Roadmap`s) gets each course card in the catalog tagged with its place on the map, such as "Spectral track · B2".
 
 ## Academy datasets
 
