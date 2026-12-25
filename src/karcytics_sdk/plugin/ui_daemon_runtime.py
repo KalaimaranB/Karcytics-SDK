@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox, QS
 
 from karcytics_sdk.security.launch import LaunchFrameError, read_launch_token, refuse_launch
 
+from .academy_intent import AcademyIntents
 from .agent import ActionsSource, AgentEndpoint
 from .logging import get_logger
 from .plugin_theme import DynamicColors, theme_manager
@@ -631,21 +632,18 @@ def _wire_undo_menu(window: QMainWindow, panel: QWidget, logger: Any) -> None:
     logger.debug("Undo menu wired.", extra={"log_event": "undo_menu_wired"})
 
 
-def _wire_academy_menu(window: QMainWindow, panel: QWidget, logger: Any) -> None:
-    """Connects the Help menu's "🎓 Academy" action, built earlier by
-    `_build_help_menu()`, once `panel` actually exists.
-
-    Delegates to `academy_driver.open_academy()` — the same shared entry
-    point a plugin's own in-panel triggers (e.g. `components.AcademyButton`)
-    use, so the Help menu and any toolbar button stay in sync over one
-    `TutorialOverlay`/`AcademyStepDriver` pair cached on this window.
+def _wire_academy_menu(window: QMainWindow, panel: QWidget, logger: Any, intents: AcademyIntents) -> None:
+    """Once `panel` exists: the Help menu's "🎓 Academy" action (built by
+    `_build_help_menu()`) opens `academy_driver.open_academy()`, the entry
+    point in-panel triggers (`components.AcademyButton`) share, and the Hub's
+    `academy_open` requests open their course or challenge.
     """
+    from .academy_driver import open_academy, open_academy_item
+
+    intents.attach(lambda kind, item_id: open_academy_item(window, panel, kind, item_id))
     action = getattr(window, "_academy_menu_action", None)
     if action is None:
         return
-
-    from .academy_driver import open_academy
-
     action.triggered.connect(lambda: open_academy(window, panel))
     logger.debug("Academy menu wired.", extra={"log_event": "academy_menu_wired"})
 
@@ -988,6 +986,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
     dispatcher.register("exit", _handle_close_request)
     dispatcher.register("close_requested", _handle_close_request)
     agent_endpoint = AgentEndpoint(agent_actions)
+    academy_intents = AcademyIntents(dispatcher)  # a roadmap's "open this course", held until the panel exists
     agent_endpoint.register(dispatcher)
 
     def _handle_theme_changed(kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -1200,21 +1199,15 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - the module process's whole s
     panel = panel_factory()
 
     if hasattr(panel, "data_ready"):
-        # Forwards the panel's own one-shot "initial (or injected) data
-        # finished loading" signal across the process boundary — connected
-        # here, immediately after the panel exists, so it can never miss an
-        # emission regardless of whether that happens via the panel's own
-        # begin_async_init() (started automatically below unless
-        # KARCYTICS_PENDING_WORKFLOW gates it) or later, dynamically, via an
-        # inject_workflow request. Without this, a caller driving the panel
-        # purely over IPC (this runtime has no other way to observe it) has
-        # no way to tell "still loading" from "done" apart from waiting a
-        # fixed, guessed amount of time — see docs/internal/24, `event`
-        # table, `panel_data_ready`.
+        # Forwards the panel's one-shot "data finished loading" signal to the
+        # Hub, connected the moment the panel exists so no emission is missed
+        # (from begin_async_init() below or a later inject_workflow). Without
+        # it an IPC caller can't tell "still loading" from "done" — see
+        # docs/internal/24, `event` table, `panel_data_ready`.
         panel.data_ready.connect(lambda: send_event("panel_data_ready", {}))
 
     agent_endpoint.attach(panel, window)
-    _wire_academy_menu(window, panel, logger)
+    _wire_academy_menu(window, panel, logger, academy_intents)
     _wire_undo_menu(window, panel, logger)
     window._close_guard = panel
     if on_panel_ready is not None:

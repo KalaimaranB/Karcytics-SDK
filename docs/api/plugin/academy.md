@@ -75,6 +75,10 @@ The `ChallengePanel` floats over the module panel; the learner drags it by its h
 
 A panel that also offers `academy_roadmaps()` (returning its `Roadmap`s) gets each course card in the catalog tagged with its place on the map, such as "Spectral track · B2".
 
+### Opening from the Hub's roadmap
+
+A station's button on the Hub's roadmap opens the module and sends it an `academy_open` request (`kind`: `"course"` or `"challenge"`, `id`). The runtime holds it until the panel exists, then calls `open_academy_item(window, panel, kind, id)`: a course continues its unfinished attempt through `resume_academy_course` or starts through `start_academy_course` (or the overlay, for a panel without the hooks); a challenge goes through `open_challenge`. A module needs nothing more than the hooks above.
+
 ## Academy datasets
 
 `karcytics_sdk.academy.datasets`: the data files courses and challenges use, with what anyone redistributing them must say. An `AcademyDataset` lists its files (`DatasetFile`: name, size, SHA-256, optional https URL) and its `licence`, `source`, `attribution` and `changes`. `write_datasets()` / `read_datasets()` keep the list as `academy/datasets.json` in the package; a challenge names its datasets by id (`missing_datasets()` finds any that aren't listed), and `file_matches()` checks a downloaded file (size first, then hash).

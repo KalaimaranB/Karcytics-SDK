@@ -1,15 +1,11 @@
-"""Drives step advancement for an `AcademyManager` + `TutorialOverlay` pair.
+"""Drives step advancement for an `AcademyManager` + `TutorialOverlay` pair, and opens the Academy.
 
-`TutorialOverlay` only renders whatever step it's told to render — something
-has to notice the step changed, find the widgets a step's
-`target_widget_name(s)` refer to, wire up `InteractionStep`'s auto-advance
-signal, and poll `VerificationStep`/`ForcedInteractionStep` validators on a
-timer. In the Hub that's `WorkspaceWindow.timerEvent()`, deeply tied to
-Hub-only concepts (`PluginStoreDialog`, `home_screen`, `FlowCanvas` guide
-polygons). An isolated plugin's window has none of that — just one panel —
-so this is a separate, smaller driver rather than an attempt to share the
-Hub's own window-level logic: same step-type handling, scoped down to a
-single `search_root` widget instead of switching between several pages.
+`TutorialOverlay` only renders the step it's told to. Something has to notice
+the step changed, find the widgets a step's `target_widget_name(s)` name,
+wire `InteractionStep`'s auto-advance signal, and poll `VerificationStep`/
+`ForcedInteractionStep` validators on a timer: `AcademyStepDriver`, scoped to
+one `search_root` widget (an isolated plugin's panel). The functions at the
+end open the catalogue, a course or a challenge for a plugin's window.
 """
 
 from __future__ import annotations
@@ -24,7 +20,10 @@ from PySide6.QtCore import QObject, QRect, QTimer
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from .academy import AcademyManager
+from .academy_window import AcademyCatalogWindow
 from .challenge_panel import academy_context, open_challenge
+from .dialogs import show_info
+from .runtime_services import academy_event_bus, tutorial_manager
 from .tutorial_highlight import TutorialHighlight
 from .tutorial_models import (
     ActionStep,
@@ -42,25 +41,18 @@ logger = logging.getLogger(__name__)
 _VALIDATION_POLL_TICKS = 20
 _TIMER_INTERVAL_MS = 100
 _DEFAULT_FAILURE_HINT = "That doesn't look right — check the instructions above and try again."
-# A VerificationStep with allow_interaction=True starts "failing" the instant
-# it appears — the user hasn't acted yet, that's just its normal starting
-# state. The safety-net banner below must not fire off the first ~2s poll
-# tick (_VALIDATION_POLL_TICKS), or it flashes and disappears before anyone
-# had a chance to read the step, let alone act on it. Give them real time.
+# An interactive VerificationStep "fails" from the moment it appears (nobody has
+# acted yet), so the safety-net banner waits well past the first poll ticks.
 _FAILURE_HINT_MIN_DELAY_MS = 15000
 
 
 class AcademyStepDriver(QObject):
     """Polls `academy_manager.current_step` and drives `overlay` accordingly.
 
-    `search_root` is where target widgets are looked up by object name
-    (`findChild`/`findChildren`) — for an isolated plugin this is just its
-    own panel. `state_provider` is called on demand to get whatever object a
-    course's `IValidator`s expect to `validate()` against (e.g. a plugin's
-    own `state`) — a no-op default returns `None` for courses that don't use
-    `VerificationStep`/`ForcedInteractionStep` at all. `context_provider`
-    likewise supplies the `context` passed to `IValidator.check()` (the
-    panel's `academy_context()`).
+    `search_root` is where targets are found by object name (the plugin's
+    panel). `state_provider` gives what a course's `IValidator`s check (the
+    plugin's `state`; None by default), `context_provider` the `context` for
+    `IValidator.check()` (the panel's `academy_context()`).
     """
 
     def __init__(
@@ -688,8 +680,6 @@ def build_academy_overlay(window: QWidget, panel: QWidget) -> TutorialOverlay:
     callers (e.g. clicking a toolbar button twice) reuse the same overlay
     instead of stacking duplicates.
     """
-    from .runtime_services import academy_event_bus, tutorial_manager
-
     overlay = TutorialOverlay(tutorial_manager, academy_event_bus, panel)
 
     def _on_skip() -> None:
@@ -736,17 +726,10 @@ def show_academy_overlay(window: QWidget, panel: QWidget) -> TutorialOverlay:
 def open_academy(window: QWidget, panel: QWidget) -> None:
     """Opens this plugin's Academy catalogue (courses, challenges, badges) for `panel`.
 
-    The single entry point for the plugin's own Academy UI: the Help > Academy
-    menu and any in-panel trigger (e.g. `components.AcademyButton`). Picking a
-    course starts it and raises the `TutorialOverlay`; picking a challenge
-    opens its panel (`challenge_panel.open_challenge`). A panel offering
-    `academy_roadmaps()` gets each course tagged with its roadmap track.
-    `window` keeps the overlay and its driver as attributes (any QWidget).
+    The entry point of the Help > Academy menu and in-panel triggers
+    (`components.AcademyButton`). A panel offering `academy_roadmaps()` gets
+    each course tagged with its track. `window` keeps the overlay and driver.
     """
-    from .academy_window import AcademyCatalogWindow
-    from .dialogs import show_info
-    from .runtime_services import tutorial_manager
-
     plugin_id = os.environ.get("KARCYTICS_PLUGIN_ID", "unknown")
     courses = tutorial_manager.get_courses_for_module(plugin_id)
     if not courses and not tutorial_manager.challenges.for_module(plugin_id):
@@ -754,21 +737,10 @@ def open_academy(window: QWidget, panel: QWidget) -> None:
         return
 
     def _start(course_id: str) -> None:
-        # A panel that runs courses inside its own workflows starts them
-        # itself (e.g. turning the workflow into an Academy workflow first).
-        starter = getattr(panel, "start_academy_course", None)
-        if callable(starter):
-            starter(course_id)
-            return
-        tutorial_manager.start_course_confirmed(course_id)
-        show_academy_overlay(window, panel)
+        start_course(window, panel, course_id)
 
     def _resume(course_id: str, attempt: dict[str, Any]) -> None:
-        resumer = getattr(panel, "resume_academy_course", None)
-        if callable(resumer):
-            resumer(course_id, attempt)
-        else:
-            _start(course_id)
+        resume_course(window, panel, course_id, attempt)
 
     roadmaps = getattr(panel, "academy_roadmaps", None)  # optional: tags each course with its track
     dialog = AcademyCatalogWindow(tutorial_manager, plugin_id, _start, parent=window, on_resume_course=_resume)
@@ -780,3 +752,41 @@ def open_academy(window: QWidget, panel: QWidget) -> None:
     overlay = getattr(window, "_academy_overlay", None)
     if overlay is not None:
         overlay.refresh_character()
+
+
+def start_course(window: QWidget, panel: QWidget, course_id: str) -> None:
+    """Starts a course through the panel's ``start_academy_course`` hook, or with the overlay."""
+    starter = getattr(panel, "start_academy_course", None)
+    if callable(starter):
+        starter(course_id)
+        return
+    tutorial_manager.start_course_confirmed(course_id)
+    show_academy_overlay(window, panel)
+
+
+def resume_course(window: QWidget, panel: QWidget, course_id: str, attempt: dict[str, Any]) -> None:
+    """Continues an unfinished attempt through ``resume_academy_course``, or starts over without it."""
+    resumer = getattr(panel, "resume_academy_course", None)
+    if callable(resumer):
+        resumer(course_id, attempt)
+    else:
+        start_course(window, panel, course_id)
+
+
+def open_academy_item(window: QWidget, panel: QWidget, kind: str, item_id: str) -> None:
+    """Opens one course (continuing an unfinished attempt) or challenge: a roadmap's button."""
+    window.raise_()
+    window.activateWindow()
+    if kind == "challenge":
+        open_challenge(panel, item_id)
+        return
+    if item_id not in {
+        c.id for c in tutorial_manager.get_courses_for_module(os.environ.get("KARCYTICS_PLUGIN_ID", ""))
+    }:
+        show_info(window, "Karcytics Academy", "That course isn't available in this version of the module.")
+        return
+    attempt = tutorial_manager.get_in_progress(item_id)
+    if attempt is not None:
+        resume_course(window, panel, item_id, attempt)
+    else:
+        start_course(window, panel, item_id)
