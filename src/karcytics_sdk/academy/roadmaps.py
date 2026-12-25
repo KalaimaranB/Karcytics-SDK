@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from .icons import IconError, check_icon
+from ._fields import RoadmapError, _choice, _icon, _ids, _text, _whole
 
 FORMAT = 1
 MANIFEST_KEY = "academy_roadmaps"  # in [tool.karcytics.plugin]: the manifest's path in the module
@@ -41,10 +41,6 @@ StageState = Literal["locked", "open", "complete"]
 NODE_KINDS: tuple[NodeKind, ...] = ("course", "challenge")
 NODE_STATUSES: tuple[NodeStatus, ...] = ("ready", "planned")
 STAGE_KINDS: tuple[StageKind, ...] = ("trunk", "track", "capstone")
-
-
-class RoadmapError(ValueError):
-    """A roadmap or manifest that can't be used, with the reason."""
 
 
 @dataclass(frozen=True)
@@ -177,6 +173,7 @@ class Stage:
     badge: str = ""
     badge_icon: str = ""
     icon: str = ""  # SVG markup for the stage's header
+    art: str = ""  # SVG markup drawn faintly behind the stage, like a texture
 
     @property
     def rule(self) -> Needs:
@@ -196,6 +193,7 @@ class Stage:
             "badge": self.badge,
             "badge_icon": self.badge_icon,
             "icon": self.icon,
+            **({"art": self.art} if self.art else {}),
         }
 
     @classmethod
@@ -218,6 +216,7 @@ class Stage:
             badge=_text(data.get("badge"), "stage badge"),
             badge_icon=_text(data.get("badge_icon"), "stage badge icon"),
             icon=_icon(data.get("icon"), "stage icon"),
+            art=_icon(data.get("art"), "stage art"),
         )
 
 
@@ -524,41 +523,6 @@ def _node_state(node: Node, stage_state: StageState, done: set[str], fraction: f
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def _text(value: Any, what: str, *, required: bool = False) -> str:
-    if value is None or value == "":
-        if required:
-            raise RoadmapError(f"{what} is missing")
-        return ""
-    if not isinstance(value, str):
-        raise RoadmapError(f"{what} must be text")
-    return value
-
-
-def _icon(value: Any, what: str) -> str:
-    try:
-        return check_icon(value, what)
-    except IconError as exc:
-        raise RoadmapError(str(exc)) from exc
-
-
-def _choice(value: Any, allowed: tuple[str, ...], what: str) -> str:
-    if value not in allowed:
-        raise RoadmapError(f"{what} must be one of {', '.join(allowed)}")
-    return cast(str, value)
-
-
-def _whole(value: Any, what: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise RoadmapError(f"{what} must be a whole number")
-    return value
-
-
-def _ids(value: Any, what: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
-        raise RoadmapError(f"{what} must be a list of ids")
-    return tuple(value)
 
 
 def _attempt_fraction(attempt: Any) -> float | None:

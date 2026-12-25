@@ -75,3 +75,12 @@ def test_with_icons_swaps_names_for_markup(tmp_path: Path) -> None:
     for bad in ("missing", "../dot", "Dot"):
         with pytest.raises(IconError):
             with_icons(Roadmap("r", "R", "m", stages=(Stage("s", "S", icon=bad),)), tmp_path)
+
+
+def test_stage_art_is_resolved_and_left_out_when_empty(tmp_path: Path) -> None:
+    (tmp_path / "dot.svg").write_text(CIRCLE)
+    stage = Stage("s", "S", art="dot")
+    assert "art" not in Stage("s", "S").to_dict()
+    out = with_icons(Roadmap("r", "R", "m", stages=(stage,)), tmp_path)
+    assert out.stages[0].art == CIRCLE
+    assert Stage.from_dict(out.stages[0].to_dict()) == out.stages[0]

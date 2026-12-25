@@ -82,6 +82,7 @@ def with_icons(roadmap: Roadmap, folder: Path) -> Roadmap:
         replace(
             stage,
             icon=resolve_icon(stage.icon, folder),
+            art=resolve_icon(stage.art, folder),
             nodes=tuple(replace(node, icon=resolve_icon(node.icon, folder)) for node in stage.nodes),
         )
         for stage in roadmap.stages
