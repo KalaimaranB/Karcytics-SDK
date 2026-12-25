@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
     from .base import PluginBase
     from .challenge_panel import ChallengePanel, open_challenge, show_challenge
+    from .choice_chip import Choice, ChoiceChip, ChoiceMenu, chip_size, choice_color, paint_chip, pick_choice
     from .citation_widgets import CitationLabel, CitationsPanel
     from .citations import Citation, MethodStep
     from .components import (
@@ -157,6 +158,15 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     ".academy_lock_card": ("AcademyLockCard", "LockCardContent"),
     ".academy_window": ("AcademyCatalogWindow",),
     ".challenge_panel": ("ChallengePanel", "open_challenge", "show_challenge"),
+    ".choice_chip": (
+        "Choice",
+        "ChoiceChip",
+        "ChoiceMenu",
+        "chip_size",
+        "choice_color",
+        "paint_chip",
+        "pick_choice",
+    ),
     ".analysis": ("AnalysisBase", "AnalysisRunnable", "AnalysisWorker"),
     ".base": ("PluginBase",),
     ".citation_widgets": ("CitationLabel", "CitationsPanel"),
@@ -339,6 +349,13 @@ __all__ = [
     "ChallengePanel",
     "open_challenge",
     "show_challenge",
+    "Choice",
+    "ChoiceChip",
+    "ChoiceMenu",
+    "chip_size",
+    "choice_color",
+    "paint_chip",
+    "pick_choice",
     "tutorial_manager",
     "TutorialOverlay",
     "CytoWidget",
