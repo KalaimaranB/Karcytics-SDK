@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 import shiboken6
 from PySide6.QtCore import QObject, QThreadPool, Signal, Slot
 
+from ..academy.roadmaps import academy_dir
 from .academy import AcademyManager
 from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
 from .events import CentralEventBus
@@ -361,8 +362,8 @@ class _LocalAcademyEventBus:
 
 
 def _academy_persistence_dir() -> Path:
-    plugin_id = os.environ.get("KARCYTICS_PLUGIN_ID", "unknown")
-    return Path.home() / ".karcytics" / "plugin_configs" / plugin_id / "academy"
+    # The Hub reads progress from the same place (karcytics_sdk.academy.roadmaps.progress_path).
+    return academy_dir(os.environ.get("KARCYTICS_PLUGIN_ID", "unknown"))
 
 
 KarcyticsEvent = _EventTopicAccessor()
