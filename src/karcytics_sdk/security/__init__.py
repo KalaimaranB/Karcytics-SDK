@@ -20,6 +20,9 @@ its own process and may import only ``karcytics_sdk``.
 """
 
 from karcytics_sdk.security.entitlement import (
+    EDITION_FULL,
+    EDITION_LEARNER,
+    EDITIONS,
     BadSignature,
     EntitlementClaims,
     EntitlementError,
@@ -55,6 +58,9 @@ from karcytics_sdk.security.runtime_guard import (
 )
 
 __all__ = [
+    "EDITIONS",
+    "EDITION_FULL",
+    "EDITION_LEARNER",
     "LAUNCH_FRAME_ENV",
     "LAUNCH_REFUSED_EXIT_CODE",
     "BadSignature",

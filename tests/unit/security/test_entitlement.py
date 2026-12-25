@@ -1,5 +1,7 @@
 """Reject matrix for the Ed25519 launch token (mint/verify)."""
 
+import base64
+import json
 import time
 
 import pytest
@@ -7,6 +9,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from karcytics_sdk.security.entitlement import (
+    EDITION_FULL,
+    EDITION_LEARNER,
     BadSignature,
     EntitlementClaims,
     ExpiredToken,
@@ -118,3 +122,51 @@ def test_mint_rejects_nonpositive_ttl(keypair):
     priv, _ = keypair
     with pytest.raises(ValueError, match="ttl_seconds"):
         _mint(priv, ttl_seconds=0)
+
+
+# --- the edition -------------------------------------------------------------
+
+
+def _signed(priv, payload: dict) -> str:
+    """A token over exactly ``payload``, as an older Hub (or a forger with the key) would mint."""
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    encode = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    return f"{encode(raw)}.{encode(priv.sign(raw))}"
+
+
+def _payload(**extra):
+    now = int(time.time())
+    return {"v": 1, "plugin_id": PLUGIN, "install_id": INSTALL, "iat": now, "exp": now + 300, "nonce": "n", **extra}
+
+
+def test_a_token_grants_the_full_edition_only_when_it_says_so(keypair):
+    priv, pub = keypair
+    full = verify_entitlement_token(_mint(priv, edition=EDITION_FULL), pub, plugin_id=PLUGIN, install_id=INSTALL)
+    assert full.edition == EDITION_FULL
+    learner = verify_entitlement_token(_mint(priv), pub, plugin_id=PLUGIN, install_id=INSTALL)
+    assert learner.edition == EDITION_LEARNER  # minting defaults to the learner edition
+
+
+@pytest.mark.parametrize("edition", [None, "class", "FULL", 1])
+def test_a_token_naming_no_edition_or_an_unknown_one_is_the_learners(keypair, edition):
+    priv, pub = keypair
+    payload = _payload() if edition is None else _payload(edition=edition)
+    claims = verify_entitlement_token(_signed(priv, payload), pub, plugin_id=PLUGIN, install_id=INSTALL)
+    assert claims.edition == EDITION_LEARNER
+
+
+def test_the_edition_is_signed(keypair):
+    priv, pub = keypair
+    payload_b64, sig_b64 = _mint(priv).split(".")
+    data = json.loads(base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)))
+    assert data["edition"] == EDITION_LEARNER
+    raised = dict(data, edition=EDITION_FULL)
+    forged = base64.urlsafe_b64encode(json.dumps(raised).encode()).rstrip(b"=").decode()
+    with pytest.raises(BadSignature):
+        verify_entitlement_token(f"{forged}.{sig_b64}", pub, plugin_id=PLUGIN, install_id=INSTALL)
+
+
+def test_mint_rejects_an_unknown_edition(keypair):
+    priv, _ = keypair
+    with pytest.raises(ValueError, match="edition"):
+        _mint(priv, edition="class")
