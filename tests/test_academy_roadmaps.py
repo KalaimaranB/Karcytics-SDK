@@ -10,13 +10,16 @@ import pytest
 
 from karcytics_sdk.academy.roadmaps import (
     MANIFEST_KEY,
+    Case,
     Needs,
     Node,
     Progress,
     Roadmap,
     RoadmapError,
     Stage,
+    case_stations,
     evaluate,
+    find_case,
     manifest_path,
     manifest_text,
     read_manifest,
@@ -252,3 +255,58 @@ def test_done_stays_done_and_other_modules_count_by_module() -> None:
     assert status.complete
     status = evaluate(roadmap, Progress(frozenset({"mine", "theirs"})))
     assert status.nodes["theirs"] == "available"  # only the other module's own progress counts
+
+
+# ── Cases: courses that share one workflow ───────────────────────────────────
+
+
+def _with_cases(*cases: Case) -> Roadmap:
+    from dataclasses import replace
+
+    return replace(_roadmap(), cases=cases)
+
+
+def test_a_case_names_its_courses_in_order_and_round_trips(tmp_path: Path) -> None:
+    roadmap = _with_cases(Case("organs", "Mystery Organs", ("f1", "f2", "a1")), Case("solo", "Solo", ("a2",)))
+    assert roadmap.problems() == []
+    assert roadmap.case_of("f2") == roadmap.case("organs")
+    assert roadmap.case_of("fx") is None
+    path = tmp_path / "roadmaps.json"
+    write_manifest(path, roadmap.module, [roadmap])
+    assert read_manifest(path)[0].cases == roadmap.cases
+
+
+def test_a_roadmap_without_cases_writes_no_cases_key() -> None:
+    assert "cases" not in _roadmap().to_dict()
+
+
+def test_case_problems_are_named() -> None:
+    problems = _with_cases(
+        Case("one", "One", ("f1", "nope", "fx")),
+        Case("two", "Two", ("f1",)),
+        Case("two", "Again", ()),
+    ).problems()
+    assert "case 'one' lists unknown node 'nope'" in problems
+    assert "case 'one' lists 'fx', which isn't a course" in problems
+    assert "node 'f1' is in case 'one' and case 'two'" in problems
+    assert "case id 'two' is used twice" in problems
+    assert "case 'two' has no courses" in problems
+
+
+def test_stations_mark_done_current_next_and_later() -> None:
+    roadmap = _with_cases(Case("organs", "Mystery Organs", ("f1", "f2", "a1", "a2")))
+    case = roadmap.case("organs")
+    assert case is not None
+    states = lambda done, now=None: [s.state for s in case_stations(roadmap, case, done, now)]  # noqa: E731
+    assert states([]) == ["next", "later", "later", "later"]
+    assert states(["f1"]) == ["done", "next", "later", "later"]
+    assert states(["f1"], "f2") == ["done", "current", "later", "later"]
+    assert states(["f1", "f2", "a1", "a2"]) == ["done"] * 4
+    assert [s.code for s in case_stations(roadmap, case, [])] == ["F1", "F2", "A1", "A2"]  # title without a code
+
+
+def test_find_case_by_id_or_by_a_course_it_holds() -> None:
+    roadmap = _with_cases(Case("organs", "Mystery Organs", ("f1", "f2")))
+    assert find_case([roadmap], "organs") == (roadmap, roadmap.cases[0])
+    assert find_case([roadmap], "", ["zz", "f2"]) == (roadmap, roadmap.cases[0])
+    assert find_case([roadmap], "gone", ["zz"]) is None

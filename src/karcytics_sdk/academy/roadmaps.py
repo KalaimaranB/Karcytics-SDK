@@ -14,6 +14,11 @@ file without starting the module, and draws the map (``read_manifest``, ``read_p
 
 A node that is ``planned`` is on the map ("coming soon") but can't be started or completed, so a
 stage that holds one can't be completed either.
+
+A **case** is a run of courses that share one workflow and one experiment's files, taken in
+order ("Mystery Organs": F1 to A4; "InterLab Promoters": C1 then C2). A course belongs to one case
+at most. The module chains a workflow's courses by its case, and the Hub shows a workflow's place
+in it (``Roadmap.case_of``, ``case_stations``).
 """
 
 from __future__ import annotations
@@ -25,6 +30,11 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from ._fields import RoadmapError, _choice, _icon, _ids, _text, _whole
+from .cases import Case, case_problems
+from .cases import Station as Station
+from .cases import StationState as StationState
+from .cases import case_stations as case_stations
+from .cases import find_case as find_case
 from .details import Detail, detail_problems, details_field, read_details
 from .progress import Progress as Progress
 from .progress import academy_dir as academy_dir
@@ -243,6 +253,7 @@ class Roadmap:
     badge_icon: str = ""
     icon: str = ""  # SVG markup for the roadmap's trophy
     details: tuple[Detail, ...] = ()
+    cases: tuple[Case, ...] = ()  # the runs of courses that share a workflow
 
     def nodes(self) -> list[Node]:
         """Every node, stage by stage."""
@@ -259,6 +270,14 @@ class Roadmap:
     def stage_of(self, node_id: str) -> Stage | None:
         """The stage holding this node, if any."""
         return next((s for s in self.stages if any(n.id == node_id for n in s.nodes)), None)
+
+    def case(self, case_id: str) -> Case | None:
+        """The case with this id, if any."""
+        return next((c for c in self.cases if c.id == case_id), None)
+
+    def case_of(self, node_id: str) -> Case | None:
+        """The case this course belongs to, if any."""
+        return next((c for c in self.cases if node_id in c.nodes), None)
 
     def module_of(self, node: Node) -> str:
         """The module that runs ``node``."""
@@ -290,7 +309,7 @@ class Roadmap:
                 out += detail_problems(node.id, node.details)
         out += _cycles("node", {n.id: n.requires for n in self.nodes()})
         out += _cycles("stage", {s.id: s.requires for s in self.stages})
-        return out
+        return out + case_problems(self.cases, {n.id: n.kind for n in self.nodes()})
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON form."""
@@ -304,6 +323,7 @@ class Roadmap:
             "badge_icon": self.badge_icon,
             "icon": self.icon,
             **details_field(self.details),
+            **({"cases": [c.to_dict() for c in self.cases]} if self.cases else {}),
         }
 
     @classmethod
@@ -314,6 +334,9 @@ class Roadmap:
         stages = data.get("stages", [])
         if not isinstance(stages, list):
             raise RoadmapError("a roadmap's stages must be a list")
+        cases = data.get("cases", [])
+        if not isinstance(cases, list):
+            raise RoadmapError("a roadmap's cases must be a list")
         return cls(
             id=_text(data.get("id"), "roadmap id", required=True),
             title=_text(data.get("title"), "roadmap title", required=True),
@@ -324,6 +347,7 @@ class Roadmap:
             badge_icon=_text(data.get("badge_icon"), "roadmap badge icon"),
             icon=_icon(data.get("icon"), "roadmap icon"),
             details=read_details(data.get("details"), "roadmap details"),
+            cases=tuple(Case.from_dict(c) for c in cases),
         )
 
 
