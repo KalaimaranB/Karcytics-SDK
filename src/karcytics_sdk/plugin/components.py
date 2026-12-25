@@ -277,7 +277,7 @@ class DangerButton(BioButton):
 
 
 class AcademyButton(BioButton):
-    """Drop-in "🎓 Cyto Academy" button for a plugin's own toolbar.
+    """Drop-in "🎓 Karcytics Academy" button for a plugin's own toolbar.
 
     Before the isolated-plugin migration, the Hub injected an identically
     accent-styled button into every in-process analysis panel's toolbar
@@ -296,7 +296,7 @@ class AcademyButton(BioButton):
     """
 
     def __init__(self, panel: QWidget, parent=None):
-        super().__init__("🎓 Cyto Academy", variant="primary", parent=parent)
+        super().__init__("🎓 Karcytics Academy", variant="primary", parent=parent)
         self._panel = panel
         self.setObjectName("btn_academy")
         self.setToolTip("Open Karcytics Academy for this module")

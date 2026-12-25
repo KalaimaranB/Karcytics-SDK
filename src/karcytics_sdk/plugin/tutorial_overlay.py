@@ -526,7 +526,7 @@ class TutorialOverlay(QWidget):
         """Prompts the user before emitting skip_requested."""
         if ask_yes_no(
             self,
-            "Exit Cyto Academy?",
+            "Exit Karcytics Academy?",
             "Leaving a tutorial means you will have to restart the course from the beginning next time you launch it.<br><br>Are you sure you want to exit?",
         ):
             self.skip_requested.emit()

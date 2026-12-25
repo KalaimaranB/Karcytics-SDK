@@ -857,3 +857,19 @@ class TestCatalogAttempts:
         dialog = AcademyCatalogWindow(manager, "mod", lambda _cid: None)
 
         assert not any(b.text() == "Resume Course" for b in dialog.findChildren(QPushButton))
+
+    def test_a_rebuild_leaves_no_old_card_behind(self, manager):
+        """set_roadmaps and offer_challenges rebuild the cards. In exec()'s own event loop a
+        deferred delete never runs, so the old cards must be gone at once, not drawn underneath.
+        """
+        from PySide6.QtWidgets import QPushButton
+
+        from karcytics_sdk.plugin.academy_window import AcademyCatalogWindow
+
+        manager.register_storyboard("mod", make_pausable_course())
+        dialog = AcademyCatalogWindow(manager, "mod", lambda _cid: None)
+        dialog.set_roadmaps([])
+        dialog.offer_challenges(lambda _cid: None)
+
+        starts = [b for b in dialog.findChildren(QPushButton) if b.text() == "Start Course"]
+        assert len(starts) == 1

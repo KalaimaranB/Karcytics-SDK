@@ -246,6 +246,11 @@ class AcademyCatalogWindow(QDialog):
         while self.cards_layout.count():
             item = self.cards_layout.takeAt(0)
             if item is not None and (widget := item.widget()) is not None:
+                # Off screen now: the catalog runs in exec()'s own event loop, which doesn't
+                # process a deferred delete posted outside it, so the old card would stay drawn
+                # under the new one until the window closed.
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
 
         challenges = getattr(self.tutorial_manager, "challenges", None)
