@@ -239,3 +239,10 @@ def test_the_panel_follows_its_hosts_height():
     host.show()  # a hidden widget's resize event waits until it is shown
     host.resize(900, 500)
     assert challenge_panel.height() == 500 - 32
+
+
+def test_node_places_is_what_the_hub_shows_on_a_workflow():
+    from karcytics_sdk.academy.roadmaps import node_places
+
+    roadmap = Roadmap("r", "R", "flow", stages=(Stage("s", "Spectral", nodes=(Node("b2", code="B2"),)),))
+    assert node_places([roadmap]) == {"b2": "Spectral \u00b7 B2"}

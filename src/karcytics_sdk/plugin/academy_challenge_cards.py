@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ..academy.roadmaps import Roadmap
+from ..academy.roadmaps import Roadmap, node_places
 from .challenges import Challenge, ChallengeLog
 from .plugin_theme import theme_manager
 
@@ -36,17 +36,8 @@ TAG_QSS = (
 
 
 def track_tags(roadmaps: Iterable[Roadmap]) -> dict[str, str]:
-    """Course or challenge id -> its place on a roadmap, e.g. "Spectral track \u00b7 B2".
-
-    The first roadmap to list an id wins, so a module's main roadmap should come first.
-    """
-    tags: dict[str, str] = {}
-    for roadmap in roadmaps:
-        for stage in roadmap.stages:
-            for node in stage.nodes:
-                label = " \u00b7 ".join(part for part in (stage.title, node.code) if part)
-                tags.setdefault(node.id, label)
-    return tags
+    """Course or challenge id -> its place on a roadmap (see ``roadmaps.node_places``)."""
+    return node_places(roadmaps)
 
 
 def challenge_progress(log: ChallengeLog, challenge: Challenge) -> tuple[int, int]:

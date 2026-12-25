@@ -312,6 +312,19 @@ class Roadmap:
         )
 
 
+def node_places(roadmaps: Iterable[Roadmap]) -> dict[str, str]:
+    """Course or challenge id -> its place on a roadmap, e.g. "Spectral · B2" (stage title, code).
+
+    The first roadmap to list an id wins, so a module's main roadmap should come first.
+    """
+    places: dict[str, str] = {}
+    for roadmap in roadmaps:
+        for stage in roadmap.stages:
+            for node in stage.nodes:
+                places.setdefault(node.id, " · ".join(part for part in (stage.title, node.code) if part))
+    return places
+
+
 def with_courses(roadmap: Roadmap, courses: Iterable[Any]) -> Roadmap:
     """The roadmap with each ready course node's empty fields filled from its ``Course``.
 
