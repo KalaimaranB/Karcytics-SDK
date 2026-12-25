@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from PySide6.QtWidgets import QLabel, QPushButton
 
 from karcytics_sdk.plugin.academy import (
     ACADEMY_COURSE_COMPLETED,
@@ -873,3 +874,58 @@ class TestCatalogAttempts:
 
         starts = [b for b in dialog.findChildren(QPushButton) if b.text() == "Start Course"]
         assert len(starts) == 1
+
+
+class TestCatalogMap:
+    """With the module's roadmaps the catalog offers a map beside the list, and opens on it."""
+
+    @staticmethod
+    def _roadmap():
+        from karcytics_sdk.academy.roadmaps import Node, Roadmap, Stage
+
+        stage = Stage("trunk", "Fundamentals", kind="trunk", nodes=(Node("pausable", "Pausable", code="F1"),))
+        return Roadmap("mod.expert", "Expert", "mod", stages=(stage,))
+
+    @pytest.fixture
+    def catalog(self, manager, monkeypatch):
+        from karcytics_sdk.academy.roadmaps import Progress
+        from karcytics_sdk.plugin import academy_map_page
+        from karcytics_sdk.plugin.academy_window import AcademyCatalogWindow
+
+        monkeypatch.setattr(academy_map_page, "read_progress", lambda _path: Progress())  # not ~/.karcytics
+        manager.register_storyboard("mod", make_pausable_course())
+        started: list[str] = []
+        dialog = AcademyCatalogWindow(manager, "mod", started.append)
+        dialog.started = started
+        return dialog
+
+    def test_without_roadmaps_there_is_only_the_list(self, catalog):
+        assert catalog.body.map_view is None and catalog.body.switch.isHidden()
+        assert catalog.body.pages.currentWidget() is catalog.scroll_area
+
+    def test_roadmaps_open_the_map_and_the_switch_goes_back_to_the_list(self, catalog):
+        from karcytics_sdk.plugin.academy_map_page import ViewSwitch
+
+        catalog.set_roadmaps([self._roadmap()])
+        assert not catalog.body.switch.isHidden()
+        assert catalog.body.pages.currentWidget() is catalog.body.map_view
+        catalog.findChild(QPushButton, "AcademyViewList").click()
+        assert catalog.body.pages.currentWidget() is catalog.scroll_area
+        assert catalog.body.switch.current == ViewSwitch.LIST
+
+    def test_a_stations_button_starts_its_course_here(self, catalog):
+        catalog.set_roadmaps([self._roadmap()])
+        view = catalog.body.map_view
+        view.map.select("pausable")
+        texts = [label.text() for label in view.detail.findChildren(QLabel)]
+        assert not any(t.startswith("It runs in") for t in texts)  # it starts here, not elsewhere
+        view.detail.findChild(QPushButton, "academy_roadmap_open_module").click()
+        assert catalog.started == ["pausable"]
+
+    def test_new_roadmaps_replace_the_old_map(self, catalog):
+        catalog.set_roadmaps([self._roadmap()])
+        first = catalog.body.map_view
+        catalog.set_roadmaps([self._roadmap()])
+        assert catalog.body.map_view is not first and catalog.body.pages.count() == 2
+        catalog.set_roadmaps([])
+        assert catalog.body.map_view is None and catalog.body.switch.isHidden()

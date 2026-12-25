@@ -43,9 +43,14 @@ class RoadmapsView(QWidget):
         roadmaps: list[InstalledRoadmap],
         parent: QWidget | None = None,
         seen: MilestoneStore | None = None,
+        host_module: str = "",
     ) -> None:
+        """``host_module``: the module this page is shown inside ("" in the Hub), whose stations
+        start in place, so the side panel doesn't say they open another window.
+        """
         super().__init__(parent)
         self._roadmaps = roadmaps
+        self._host_module = host_module
         self._seen = seen  # None: nothing is celebrated (and nothing is written)
         self._bursts: list[str] = []  # the map's bursts, played once the awards close
         self._current: InstalledRoadmap | None = None
@@ -166,7 +171,7 @@ class RoadmapsView(QWidget):
             "QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }",
         )
         body.addWidget(self.map_scroll, 1)
-        self.detail = RoadmapDetail()
+        self.detail = RoadmapDetail(host_module=self._host_module)
         body.addWidget(self.detail)
         outer.addLayout(body, 1)
 

@@ -102,6 +102,12 @@ A panel that also offers `academy_roadmaps()` (returning its `Roadmap`s) gets ea
 
 A station's button on the Hub's roadmap opens the module and sends it an `academy_open` request (`kind`: `"course"` or `"challenge"`, `id`). The runtime holds it until the panel exists, then calls `open_academy_item(window, panel, kind, id)`: a course continues its unfinished attempt through `resume_academy_course` or starts through `start_academy_course` (or the overlay, for a panel without the hooks); a challenge goes through `open_challenge`. A module needs nothing more than the hooks above.
 
+### The map in the module's own Academy
+
+The Hub's Roadmaps page (the metro map, its side panel and badge ceremony) lives here, in `karcytics_sdk.plugin.roadmap`: `RoadmapsView` is the page, `RoadmapMap` the map alone. Both draw an `InstalledRoadmap` (`karcytics_sdk.academy.installed`: the roadmap, the modules' display names and the learner's status) and emit `station_requested(module, kind, id)`; the host decides what opening a station means. `seen=` takes any `MilestoneStore` (`news`, `mark_seen`) for celebrations; without one nothing is celebrated.
+
+A panel with an `academy_roadmaps()` hook (returning its `Roadmap`s, usually `read_manifest()` of the manifest it ships, so icons and details come along) gets two things in its Academy catalog: each course card names its place ("Spectral · B2"), and a **List / Map** switch, opening on the map. On the map a station's button opens its challenge or continues or starts its course right there (`host_module` tells the side panel not to say it opens elsewhere). Stations another module runs do nothing in the module; the Hub opens them. The module's map celebrates nothing, so a badge is celebrated once, in the Hub.
+
 ## Academy datasets
 
 `karcytics_sdk.academy.datasets`: the data files courses and challenges use, with what anyone redistributing them must say. An `AcademyDataset` lists its files (`DatasetFile`: name, size, SHA-256, optional https URL) and its `licence`, `source`, `attribution` and `changes`. `write_datasets()` / `read_datasets()` keep the list as `academy/datasets.json` in the package; a challenge names its datasets by id (`missing_datasets()` finds any that aren't listed), and `file_matches()` checks a downloaded file (size first, then hash).

@@ -96,10 +96,12 @@ class RoadmapDetail(QFrame):
     station_requested = Signal(str, str, str)  # module id, "course" or "challenge", node id
     node_requested = Signal(str)  # a station was picked from a stage's list
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, host_module: str = "") -> None:
+        """``host_module``: the module the panel is shown inside, if any (see ``RoadmapsView``)."""
         super().__init__(parent)
         self.setObjectName("academy_roadmap_detail")
         self.setFixedWidth(DETAIL_WIDTH)
+        self._host_module = host_module
         self._entry: InstalledRoadmap | None = None
         self._node_id = ""
         self._stage_id = ""
@@ -390,11 +392,12 @@ class RoadmapDetail(QFrame):
                 font=Fonts.CAPTION,
             )
             return
-        self.add_text(
-            f"It runs in {name}, which opens straight into it.",
-            colour=Colors.FG_SECONDARY,
-            font=Fonts.CAPTION,
-        )
+        if module_id != self._host_module:  # inside its own module it simply starts
+            self.add_text(
+                f"It runs in {name}, which opens straight into it.",
+                colour=Colors.FG_SECONDARY,
+                font=Fonts.CAPTION,
+            )
         button = QPushButton(_action_label(node.kind, state))
         button.setObjectName("academy_roadmap_open_module")
         button.setCursor(Qt.CursorShape.PointingHandCursor)

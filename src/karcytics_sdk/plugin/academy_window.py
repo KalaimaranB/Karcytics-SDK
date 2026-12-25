@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from ..academy.roadmaps import Roadmap
 from .academy_challenge_cards import challenge_section, track_tag_label, track_tags
+from .academy_map_page import ListOrMap
 from .plugin_theme import Colors, Fonts, theme_manager
 
 _COURSE_COMPLETE_PROGRESS = 100.0
@@ -125,17 +126,10 @@ class AcademyCatalogWindow(QDialog):
         layout.setContentsMargins(30, 30, 30, 20)
         layout.setSpacing(20)
 
-        header_layout = QHBoxLayout()
-        self.header = QLabel("Available Courses")
-        self.header_desc = QLabel("Master the techniques of bio analysis.")
-        header_vbox = QVBoxLayout()
-        header_vbox.addWidget(self.header)
-        header_vbox.addWidget(self.header_desc)
-        header_layout.addLayout(header_vbox)
-        header_layout.addStretch()
-        layout.addLayout(header_layout)
-
         self.scroll_area = QScrollArea()  # not 'scroll': that is QWidget.scroll()
+        self.body = ListOrMap(self.scroll_area, module_id, self._open_station)  # List / Map
+        layout.addLayout(self._build_header())
+
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         theme_manager.apply_style(self.scroll_area, "QScrollArea { background: transparent; }")
@@ -146,7 +140,7 @@ class AcademyCatalogWindow(QDialog):
         self.cards_layout.setContentsMargins(10, 10, 10, 10)
         self.cards_layout.setSpacing(20)
         self.scroll_area.setWidget(self.scroll_content)
-        layout.addWidget(self.scroll_area)
+        layout.addWidget(self.body.pages, 1)
 
         btn_layout = QHBoxLayout()
         # The character only — courses, the bubble and spotlights run the
@@ -172,7 +166,21 @@ class AcademyCatalogWindow(QDialog):
         self._apply_styles()
         theme_manager.theme_changed.connect(self._apply_styles)
 
+    def _build_header(self) -> QHBoxLayout:
+        """The title and its line, and the List / Map switch on the right."""
+        header_layout = QHBoxLayout()
+        self.header = QLabel("Available Courses")
+        self.header_desc = QLabel("Master the techniques of bio analysis.")
+        header_vbox = QVBoxLayout()
+        header_vbox.addWidget(self.header)
+        header_vbox.addWidget(self.header_desc)
+        header_layout.addLayout(header_vbox)
+        header_layout.addStretch()
+        header_layout.addWidget(self.body.switch, 0, Qt.AlignmentFlag.AlignBottom)
+        return header_layout
+
     def _apply_styles(self) -> None:
+        self.body.switch.apply_styles()
         theme_manager.apply_style(
             self.header,
             f"color: {Colors.ACCENT_PRIMARY}; font-size: {Fonts.SIZE_XLARGE}px;"
@@ -276,9 +284,20 @@ class AcademyCatalogWindow(QDialog):
         self.cards_layout.addStretch()
 
     def set_roadmaps(self, roadmaps: Iterable[Roadmap]) -> None:
-        """Tag each course card with its place on these roadmaps ("Spectral track · B2")."""
+        """Tag each course card with its place on these roadmaps ("Spectral track · B2"), and offer
+        them as a map (the List / Map switch), which the catalog then opens on.
+        """
+        roadmaps = list(roadmaps)
         self._tags = track_tags(roadmaps)
         self._populate_courses()
+        self.body.set_roadmaps(roadmaps)
+
+    def _open_station(self, kind: str, node_id: str) -> None:
+        """A station's button on the map: open its challenge, or continue or start its course."""
+        if kind == "challenge":
+            self._open_challenge(node_id)
+        else:
+            self._resume_course(node_id)  # starts it when there is nothing to resume
 
     def offer_challenges(self, on_open: Callable[[str], None]) -> None:
         """Show the module's challenges; a card's Start/Continue closes the catalog and calls ``on_open``."""
