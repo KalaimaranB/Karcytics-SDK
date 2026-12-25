@@ -73,7 +73,11 @@ def resolve_icon(value: str, folder: Path) -> str:
 
 
 def with_icons(roadmap: Roadmap, folder: Path) -> Roadmap:
-    """The roadmap with every icon name on its stages and nodes replaced by the SVG in ``folder``."""
+    """The roadmap with every icon name on it, its stages and nodes replaced by the SVG in ``folder``.
+
+    The Hub's map draws a stage's icon on its badge and the roadmap's on its trophy, so with icons
+    a roadmap needs no emoji (``badge_icon``) at all.
+    """
     stages = tuple(
         replace(
             stage,
@@ -82,4 +86,4 @@ def with_icons(roadmap: Roadmap, folder: Path) -> Roadmap:
         )
         for stage in roadmap.stages
     )
-    return replace(roadmap, stages=stages)
+    return replace(roadmap, icon=resolve_icon(roadmap.icon, folder), stages=stages)

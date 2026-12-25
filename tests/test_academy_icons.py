@@ -64,10 +64,13 @@ def test_with_icons_swaps_names_for_markup(tmp_path: Path) -> None:
         "r",
         "R",
         "m",
+        icon="dot",
         stages=(Stage("s", "S", icon="dot", nodes=(Node("a", title="A", icon="dot"), Node("b", title="B"))),),
     )
     out = with_icons(roadmap, tmp_path)
     assert out.stages[0].icon == CIRCLE
+    assert out.icon == CIRCLE
+    assert Roadmap.from_dict(out.to_dict()) == out
     assert [n.icon for n in out.stages[0].nodes] == [CIRCLE, ""]
     for bad in ("missing", "../dot", "Dot"):
         with pytest.raises(IconError):

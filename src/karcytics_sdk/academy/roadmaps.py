@@ -232,6 +232,7 @@ class Roadmap:
     stages: tuple[Stage, ...] = ()
     badge: str = ""
     badge_icon: str = ""
+    icon: str = ""  # SVG markup for the roadmap's trophy
 
     def nodes(self) -> list[Node]:
         """Every node, stage by stage."""
@@ -289,6 +290,7 @@ class Roadmap:
             "stages": [s.to_dict() for s in self.stages],
             "badge": self.badge,
             "badge_icon": self.badge_icon,
+            "icon": self.icon,
         }
 
     @classmethod
@@ -307,6 +309,7 @@ class Roadmap:
             stages=tuple(Stage.from_dict(s) for s in stages),
             badge=_text(data.get("badge"), "roadmap badge"),
             badge_icon=_text(data.get("badge_icon"), "roadmap badge icon"),
+            icon=_icon(data.get("icon"), "roadmap icon"),
         )
 
 
