@@ -180,7 +180,7 @@ def test_with_courses_fills_ready_courses_only() -> None:
         "About it",
         40,
         "Badge",
-        "🔬",
+        "",
     )
     assert filled.node("p") == roadmap.node("p")
     with pytest.raises(RoadmapError, match="no such course"):

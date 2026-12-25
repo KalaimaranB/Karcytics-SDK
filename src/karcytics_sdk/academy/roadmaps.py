@@ -317,7 +317,8 @@ def with_courses(roadmap: Roadmap, courses: Iterable[Any]) -> Roadmap:
     """The roadmap with each ready course node's empty fields filled from its ``Course``.
 
     ``courses`` are ``karcytics_sdk.plugin.tutorial_models.Course`` objects (read by attribute, so
-    this module needs no Qt). Raises RoadmapError for a ready course node with no such course.
+    this module needs no Qt). A course's emoji badge icon is not copied: the map draws icons.
+    Raises RoadmapError for a ready course node with no such course.
     """
     by_id = {c.id: c for c in courses}
     stages = []
@@ -334,7 +335,6 @@ def with_courses(roadmap: Roadmap, courses: Iterable[Any]) -> Roadmap:
                     description=node.description or course.description,
                     minutes=node.minutes or int(course.estimated_minutes or 0),
                     badge=node.badge or (course.badge_reward or ""),
-                    badge_icon=node.badge_icon or course.badge_icon,
                 )
             nodes.append(node)
         stages.append(replace(stage, nodes=tuple(nodes)))
