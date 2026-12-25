@@ -352,6 +352,28 @@ class TestProgressPersistence:
 
         assert AcademyManager(event_bus=FakeEventBus(), persistence_dir=persistence_dir).show_character is False
 
+    def test_challenge_progress_saves_itself_and_reaches_the_roadmap_reader(self, bus, tmp_path):
+        from karcytics_sdk.academy.roadmaps import read_progress
+        from karcytics_sdk.plugin.challenges import Challenge, ChallengeTask, NumberInBand
+
+        persistence_dir = tmp_path / "academy"
+        challenge = Challenge(
+            "ch",
+            "A case",
+            "Brief",
+            [ChallengeTask("t1", "How many?", NumberInBand(1, 2)), ChallengeTask("t2", "Why?", NumberInBand(3, 4))],
+        )
+        first = AcademyManager(event_bus=bus, persistence_dir=persistence_dir)
+        first.challenges.record_attempt(challenge, "t1", ok=True)
+
+        second = AcademyManager(event_bus=FakeEventBus(), persistence_dir=persistence_dir)
+        assert second.challenges.solved_tasks("ch") == {"t1"}
+        progress = read_progress(persistence_dir / "progress.json")
+        assert "ch" not in progress.completed and progress.fractions["ch"] == 0.5
+
+        second.challenges.record_attempt(challenge, "t2", ok=True)
+        assert "ch" in read_progress(persistence_dir / "progress.json").completed
+
     def test_catalog_checkbox_drives_show_character(self, bus, tmp_path):
         from karcytics_sdk.plugin.academy_window import AcademyCatalogWindow
 

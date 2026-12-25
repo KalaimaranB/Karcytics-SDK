@@ -154,3 +154,24 @@ def test_cli_writes_json(tmp_path, capsys):
     d = json.loads(out.read_text(encoding="utf-8"))
     assert d["format"] == 1 and d["module"] == "my_plugin" and d["commit"] == "abc" and len(d["courses"]) == 2
     assert "2 courses, 8 steps" in capsys.readouterr().err
+
+
+def test_shipped_roadmaps_and_datasets_ride_along(tmp_path):
+    from karcytics_sdk.academy.datasets import AcademyDataset, DatasetFile, write_datasets
+    from karcytics_sdk.academy.roadmaps import Node, Roadmap, Stage, write_manifest
+
+    root = _repo(tmp_path)
+    academy = root / "src" / "my_plugin" / "academy"
+    roadmap = Roadmap(
+        "my.expert", "Expert", "my_plugin", stages=(Stage("t", "Trunk", kind="trunk", nodes=(Node("c1", "One"),)),)
+    )
+    write_manifest(academy / "roadmaps.json", "my_plugin", [roadmap])
+    write_datasets(
+        academy / "datasets.json", [AcademyDataset("d", "D", (DatasetFile("a.fcs", 1, "b" * 64),), "CC0-1.0", "src")]
+    )
+    data = export(root / "src", "my_plugin", repo_root=root)
+    assert [r["id"] for r in data["roadmaps"]] == ["my.expert"]
+    assert [d["id"] for d in data["datasets"]] == ["d"]
+    (academy / "roadmaps.json").write_text("{broken", encoding="utf-8")
+    data = export(root / "src", "my_plugin", repo_root=root)
+    assert data["roadmaps"] == [] and any("roadmaps.json" in w for w in data["warnings"])

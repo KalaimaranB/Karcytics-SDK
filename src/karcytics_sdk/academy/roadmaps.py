@@ -441,7 +441,23 @@ class Progress:
                 fraction = _attempt_fraction(attempt)
                 if fraction is not None and course_id not in done:
                     fractions[course_id] = fraction
+        if isinstance(challenges, dict):
+            for challenge_id, entry in challenges.items():
+                fraction = _challenge_fraction(entry)
+                if fraction is not None and challenge_id not in done:
+                    fractions[challenge_id] = fraction
         return cls(frozenset(done), fractions)
+
+
+def _challenge_fraction(entry: Any) -> float | None:
+    """How far an unsolved challenge got: solved tasks over its tasks, or None if none solved."""
+    if not isinstance(entry, Mapping):
+        return None
+    total, tasks = entry.get("total"), entry.get("tasks")
+    if not isinstance(total, int) or isinstance(total, bool) or total <= 0 or not isinstance(tasks, Mapping):
+        return None
+    solved = sum(1 for t in tasks.values() if isinstance(t, Mapping) and t.get("solved") is True)
+    return min(solved / total, 0.99) if solved else None
 
 
 def read_progress(path: Path) -> Progress:

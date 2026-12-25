@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from .challenges import ChallengeLog
 from .io import load_json, save_json
 from .tutorial_models import (
     QUESTION_CHECK,
@@ -107,17 +108,16 @@ class AcademyManager:
         self.completed_courses: list[str] = []
         self.badges: list[dict[str, Any]] = []
         self.prerequisites_met: dict[str, str] = {}  # course_id -> workflow_hash
-        # course_id -> question_id -> {"choices": [...], "attempts": n, "correct": bool}.
-        # Local only (progress.json); lets a later step — even in a later
-        # course — reveal a prediction the learner made.
+        # course_id -> question_id -> {"choices": [...], "attempts": n, "correct": bool}. Local only
+        # (progress.json); lets a later step — even in a later course — reveal a prediction the learner made.
         self.answers: dict[str, dict[str, dict[str, Any]]] = {}
-        # course_id -> the latest unfinished attempt at it (see
-        # record_in_progress): where it was saved and how far it got. Feeds
-        # the catalog's progress; the attempt itself lives in its workflow.
+        # course_id -> the latest unfinished attempt at it (see record_in_progress): where it was saved and
+        # how far it got. Feeds the catalog's progress; the attempt itself lives in its workflow.
         self.in_progress: dict[str, dict[str, Any]] = {}
-        # Whether TutorialOverlay draws the Cyto character during courses —
-        # the learner's own choice (a checkbox in AcademyCatalogWindow). The
-        # bubble and spotlights show either way.
+        # Challenges: solved tasks, wrong attempts and hints, per challenge. Saves itself.
+        self.challenges = ChallengeLog(on_change=self._save_progress)
+        # Whether TutorialOverlay draws the Cyto character during courses — the learner's own choice (a
+        # checkbox in AcademyCatalogWindow). The bubble and spotlights show either way.
         self.show_character = True
         # Whether the live QuestionStep has been answered (correctly, for a
         # "check" question); next_step() won't leave it otherwise.
@@ -128,11 +128,9 @@ class AcademyManager:
         self.current_step: BaseStep | None = None
         self.active_subtask_progress: dict[str, bool] = {}
 
-        # Read-only "review" navigation (back/forward through already-visited
-        # steps). step_history records the actual path taken through the
-        # live course, in visitation order; _review_index points into it
-        # while reviewing, or is None while live. Session-only — never
-        # persisted, and cleared whenever a course (re)starts or resets.
+        # Read-only "review" navigation (back/forward through already-visited steps). step_history records
+        # the actual path taken through the live course, in visitation order; _review_index points into it
+        # while reviewing, or is None while live. Session-only, cleared whenever a course (re)starts or resets.
         self.step_history: list[str] = []
         self._review_index: int | None = None
 
@@ -155,6 +153,7 @@ class AcademyManager:
         self.prerequisites_met = data.get("prerequisites_met", {})
         self.answers = data.get("answers", {})
         self.in_progress = data.get("in_progress", {})
+        self.challenges.load(data.get("challenges"))
         self.show_character = bool(data.get("show_character", True))
 
     def _save_progress(self) -> None:
@@ -165,6 +164,7 @@ class AcademyManager:
             "prerequisites_met": self.prerequisites_met,
             "answers": self.answers,
             "in_progress": self.in_progress,
+            "challenges": self.challenges.to_dict(),
             "show_character": self.show_character,
         }
         try:

@@ -32,6 +32,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .datasets import DatasetError, read_datasets
+from .roadmaps import RoadmapError, read_manifest
+
 FORMAT = 1
 
 STEP_CLASSES = {
@@ -487,13 +490,37 @@ def export(root: Path, module_id: str = "", repo_root: Path | None = None) -> di
         ctx.warnings.append(
             f"{len(unplaced)} text changes made while a course runs aren't tied to a step: " + ", ".join(unplaced[:8])
         )
+    roadmaps, datasets = _shipped_manifests(root, ctx.warnings)
     return {
         "format": FORMAT,
         "module": module_id,
         "generated_at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "courses": courses,
+        "roadmaps": roadmaps,
+        "datasets": datasets,
         "warnings": ctx.warnings,
     }
+
+
+def _shipped_manifests(root: Path, warnings: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The roadmaps and Academy datasets the module ships (``academy/roadmaps.json`` and
+    ``academy/datasets.json`` anywhere under ``root``), as JSON.
+
+    A file that can't be read is reported in ``warnings``, not raised: the course export still stands.
+    """
+    roadmaps: list[dict[str, Any]] = []
+    datasets: list[dict[str, Any]] = []
+    for path in sorted(root.rglob("academy/roadmaps.json")):
+        try:
+            roadmaps += [r.to_dict() for r in read_manifest(path)]
+        except RoadmapError as exc:
+            warnings.append(f"{path.relative_to(root)}: {exc}")
+    for path in sorted(root.rglob("academy/datasets.json")):
+        try:
+            datasets += [d.to_dict() for d in read_datasets(path).values()]
+        except DatasetError as exc:
+            warnings.append(f"{path.relative_to(root)}: {exc}")
+    return roadmaps, datasets
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -515,7 +542,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.buffer.write(text.encode("utf-8"))
         sys.stdout.flush()
     n = sum(len(c["steps"]) for c in data["courses"])
-    print(f"{len(data['courses'])} courses, {n} steps, {len(data['warnings'])} warnings", file=sys.stderr)
+    print(
+        f"{len(data['courses'])} courses, {n} steps, {len(data['roadmaps'])} roadmaps, "
+        f"{len(data['warnings'])} warnings",
+        file=sys.stderr,
+    )
     return 0
 
 
