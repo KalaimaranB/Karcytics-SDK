@@ -24,6 +24,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from .icons import IconError, check_icon
+
 FORMAT = 1
 MANIFEST_KEY = "academy_roadmaps"  # in [tool.karcytics.plugin]: the manifest's path in the module
 MAX_MANIFEST_BYTES = 1_000_000  # a manifest is a few KB; anything this big is not one
@@ -118,6 +120,8 @@ class Node:
     badge_icon: str = ""
     module: str = ""  # the module that runs it; "" means the roadmap's own module
     code: str = ""  # a short label for the map, e.g. "F1" or "BX2"
+    short: str = ""  # the name on the map when it is zoomed out, two or three words
+    icon: str = ""  # SVG markup (see karcytics_sdk.academy.icons); the map falls back to ``code``
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON form."""
@@ -133,6 +137,8 @@ class Node:
             "badge_icon": self.badge_icon,
             "module": self.module,
             "code": self.code,
+            "short": self.short,
+            "icon": self.icon,
         }
 
     @classmethod
@@ -152,6 +158,8 @@ class Node:
             badge_icon=_text(data.get("badge_icon"), "node badge icon"),
             module=_text(data.get("module"), "node module"),
             code=_text(data.get("code"), "node code"),
+            short=_text(data.get("short"), "node short name"),
+            icon=_icon(data.get("icon"), "node icon"),
         )
 
 
@@ -168,6 +176,7 @@ class Stage:
     complete_when: Needs | None = None  # None: every node
     badge: str = ""
     badge_icon: str = ""
+    icon: str = ""  # SVG markup for the stage's header
 
     @property
     def rule(self) -> Needs:
@@ -186,6 +195,7 @@ class Stage:
             "complete_when": self.complete_when.to_dict() if self.complete_when else None,
             "badge": self.badge,
             "badge_icon": self.badge_icon,
+            "icon": self.icon,
         }
 
     @classmethod
@@ -207,6 +217,7 @@ class Stage:
             complete_when=None if rule is None else Needs.from_dict(rule),
             badge=_text(data.get("badge"), "stage badge"),
             badge_icon=_text(data.get("badge_icon"), "stage badge icon"),
+            icon=_icon(data.get("icon"), "stage icon"),
         )
 
 
@@ -520,6 +531,13 @@ def _text(value: Any, what: str, *, required: bool = False) -> str:
     if not isinstance(value, str):
         raise RoadmapError(f"{what} must be text")
     return value
+
+
+def _icon(value: Any, what: str) -> str:
+    try:
+        return check_icon(value, what)
+    except IconError as exc:
+        raise RoadmapError(str(exc)) from exc
 
 
 def _choice(value: Any, allowed: tuple[str, ...], what: str) -> str:
