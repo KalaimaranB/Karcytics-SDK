@@ -30,6 +30,7 @@ from .layout import MapLayout, layout_map
 from .motion import MapMotion, fog_targets
 from .paint import TITLE_ZOOM, MapPainter
 from .style import title_rect
+from .video_marks import MarkSet
 
 MIN_ZOOM = 0.3
 MAX_ZOOM = 1.5
@@ -49,6 +50,7 @@ class RoadmapMap(QWidget):
     zoom_requested = Signal(float, QPointF)  # the new zoom, and the widget point to keep still
     pan_requested = Signal(float, float)  # dx, dy in widget pixels
     focus_requested = Signal(str)  # a station was double-clicked: zoom in on it
+    video_requested = Signal(str, str)  # a video's mark was clicked: node id, video id
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -57,6 +59,7 @@ class RoadmapMap(QWidget):
         self._layout = MapLayout()
         self._selected = ""
         self._hovered = ""
+        self.videos = MarkSet()  # the marks of the stations' videos (set ``videos.watched``)
         self._zoom = 1.0
         self._drag_from: QPointF | None = None
         self._press_at: QPointF | None = None
@@ -77,6 +80,7 @@ class RoadmapMap(QWidget):
         """Show ``roadmap`` with the learner's ``status``, each stage in at most ``max_rows`` rows."""
         self._roadmap, self._status, self._max_rows = roadmap, status, max_rows
         self._layout = layout_map(roadmap, max_rows)
+        self.videos.place(roadmap, self._layout)
         self._selected = self._hovered = self._peek = self._selected_stage = ""
         self.motion.reset(self._fog_targets())
         self._apply_size()
@@ -87,6 +91,7 @@ class RoadmapMap(QWidget):
             return False
         self._max_rows = max_rows
         self._layout = layout_map(self._roadmap, max_rows)
+        self.videos.place(self._roadmap, self._layout)
         self._apply_size()
         return True
 
@@ -208,24 +213,36 @@ class RoadmapMap(QWidget):
             self.pan_requested.emit(-delta.x(), -delta.y())
             return
         self._peek = self.stage_at(event.position())
-        hovered = self.node_at(event.position())
+        mark = self.videos.at(self.to_map(event.position()))
+        if self.videos.hover(mark):
+            self.setToolTip(f"Watch first (optional): {mark.video.title}" if mark else "")
+            self.update()
+        hovered = "" if mark else self.node_at(event.position())
         if hovered != self._hovered:
             self._hovered = hovered
-            self.setCursor(Qt.CursorShape.PointingHandCursor if hovered else Qt.CursorShape.OpenHandCursor)
             node = self._roadmap.node(hovered) if (hovered and self._roadmap) else None
-            self.setToolTip(node.title if node is not None and self._zoom < TITLE_ZOOM else "")
+            if not mark:
+                self.setToolTip(node.title if node is not None and self._zoom < TITLE_ZOOM else "")
             self.update()
+        pointing = mark is not None or bool(self._hovered)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if pointing else Qt.CursorShape.OpenHandCursor)
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:
         """Forget the hover."""
-        self._hovered = self._peek = ""
+        self._hovered = self._peek = self.videos.hovered = ""
         self.update()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Select the station clicked; elsewhere start a drag (a click without one picks a track)."""
         if event.button() == Qt.MouseButton.LeftButton:
+            mark = self.videos.at(self.to_map(event.position()))
+            if mark is not None:
+                self.select(mark.node_id)
+                self.video_requested.emit(mark.node_id, mark.video.id)
+                super().mousePressEvent(event)
+                return
             hit = self.node_at(event.position())
             if hit:
                 self.select(hit)
@@ -311,5 +328,7 @@ class RoadmapMap(QWidget):
             fog=self.motion.fog_now(),
             celebrate=self.motion.bursts_now(),
             travel=self.motion.travel,
+            watched=self.videos.watched,
+            hovered_video=self.videos.hovered,
         ).paint(painter, QRectF(self.rect()).adjusted(1, 1, -1, -1), self.offset())
         painter.end()

@@ -54,6 +54,7 @@ from .style import (
     title_rect,
     wrap,
 )
+from .video_marks import draw_video_marks
 
 TITLE_ZOOM = 0.68  # below this, short names replace titles (the tooltip gives the title)
 PLANNED_OPACITY = 0.5
@@ -85,6 +86,8 @@ class MapPainter:
     fog: Mapping[str, float] = field(default_factory=dict)  # stage id -> 1 fogged … 0 clear
     celebrate: Mapping[str, float] = field(default_factory=dict)  # key -> progress 0 … 1
     travel: float = 0.0  # where the light on the line to the next station is, 0 … 1
+    watched: frozenset[str] = frozenset()  # ids of the videos the learner has watched
+    hovered_video: str = ""
 
     # ── Frame ─────────────────────────────────────────────────────────────
 
@@ -102,6 +105,7 @@ class MapPainter:
         self.next_up = next_up(self.roadmap, self.status)
         for edge in self.layout.edges:
             self._edge(painter, edge, lit)
+        draw_video_marks(self, painter)
         self._marker(painter, START, "Start")
         self._marker(painter, FORK, "")
         for stage in self.roadmap.stages:

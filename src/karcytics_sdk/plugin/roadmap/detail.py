@@ -95,6 +95,7 @@ class RoadmapDetail(QFrame):
 
     station_requested = Signal(str, str, str)  # module id, "course" or "challenge", node id
     node_requested = Signal(str)  # a station was picked from a stage's list
+    video_requested = Signal(str, str)  # node id, video id: play it
 
     def __init__(self, parent: QWidget | None = None, host_module: str = "") -> None:
         """``host_module``: the module the panel is shown inside, if any (see ``RoadmapsView``)."""
@@ -105,6 +106,7 @@ class RoadmapDetail(QFrame):
         self._entry: InstalledRoadmap | None = None
         self._node_id = ""
         self._stage_id = ""
+        self._watched: frozenset[str] = frozenset()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(1, 1, 1, 1)  # inside the rounded border
         self._scroll = QScrollArea()
@@ -123,6 +125,12 @@ class RoadmapDetail(QFrame):
         self.apply_styles()
 
     # Public ------------------------------------------------------------------
+
+    def set_watched(self, video_ids: frozenset[str]) -> None:
+        """The videos watched, so their lines say so; redraws a shown station."""
+        self._watched = frozenset(video_ids)
+        if self._entry is not None and self._node_id:
+            self.show_node(self._node_id)
 
     def show_roadmap(self, entry: InstalledRoadmap) -> None:
         """Show the roadmap's overview."""
@@ -344,6 +352,7 @@ class RoadmapDetail(QFrame):
             self.add_text(node.description, colour=Colors.FG_PRIMARY)
         if node.badge:
             self.add_icon_text(MEDAL, f"Earns {node.badge}", colour=Colors.ACCENT_WARNING, font=Fonts.CAPTION)
+        self._videos(node)
         add_details(self, node.details, colour)
 
         needs = self._needs(roadmap, status, node, stage)
@@ -355,6 +364,34 @@ class RoadmapDetail(QFrame):
                 self.add_icon_text(mark, text, colour=tone, font=Fonts.CAPTION, size=12)
         self.add_divider()
         self._action(entry, node, state)
+
+    def _videos(self, node: Node) -> None:
+        """The station's videos, to watch first: optional, so they never block anything."""
+        if not node.videos:
+            return
+        self.add_divider()
+        self.add_text("WATCH FIRST (OPTIONAL)", colour=Colors.FG_SECONDARY, font=Fonts.CAPTION)
+        for video in node.videos:
+            watched = video.id in self._watched
+            length = f" · {video.minutes} min" if video.minutes else ""
+            button = QPushButton(f"{'✓' if watched else '▶'}  {video.title}{length}")
+            button.setObjectName("academy_roadmap_video")
+            button.setToolTip("Watched. Watch again" if watched else "Play the video")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFont(Fonts.CAPTION)
+            tone = Colors.FG_SECONDARY if watched else Colors.ACCENT_PRIMARY
+            theme_manager.apply_style(
+                button,
+                f"""
+                QPushButton {{
+                    color: {tone}; background: transparent; text-align: left;
+                    border: 1px solid {tone}; border-radius: 8px; padding: 6px 10px;
+                }}
+                QPushButton:hover {{ background-color: {Colors.BG_DARK}; }}
+                """,
+            )
+            button.clicked.connect(lambda *_, v=video.id: self.video_requested.emit(node.id, v))
+            self._layout.addWidget(button)
 
     def _needs(
         self, roadmap: Roadmap, status: RoadmapStatus, node: Node, stage: Stage | None

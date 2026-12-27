@@ -40,6 +40,7 @@ from .progress import Progress as Progress
 from .progress import academy_dir as academy_dir
 from .progress import progress_path as progress_path
 from .progress import read_progress as read_progress
+from .videos import Video, read_videos, video_problems, videos_field
 
 FORMAT = 1
 MANIFEST_KEY = "academy_roadmaps"  # in [tool.karcytics.plugin]: the manifest's path in the module
@@ -133,6 +134,7 @@ class Node:
     short: str = ""  # the name on the map when it is zoomed out, two or three words
     icon: str = ""  # SVG markup (see karcytics_sdk.academy.icons); the map falls back to ``code``
     details: tuple[Detail, ...] = ()  # the longer story, in sections (see .details)
+    videos: tuple[Video, ...] = ()  # optional films to watch first (see .videos)
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON form."""
@@ -151,6 +153,7 @@ class Node:
             "short": self.short,
             "icon": self.icon,
             **details_field(self.details),
+            **videos_field(self.videos),
         }
 
     @classmethod
@@ -173,6 +176,7 @@ class Node:
             short=_text(data.get("short"), "node short name"),
             icon=_icon(data.get("icon"), "node icon"),
             details=read_details(data.get("details"), "node details"),
+            videos=read_videos(data.get("videos"), "node videos"),
         )
 
 
@@ -309,6 +313,8 @@ class Roadmap:
                 out += detail_problems(node.id, node.details)
         out += _cycles("node", {n.id: n.requires for n in self.nodes()})
         out += _cycles("stage", {s.id: s.requires for s in self.stages})
+        out += video_problems(self)
+        out += video_problems(self)
         return out + case_problems(self.cases, {n.id: n.kind for n in self.nodes()})
 
     def to_dict(self) -> dict[str, Any]:

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from .roadmaps import Roadmap, RoadmapStatus
+from .videos import Video, VideoFiles, video_files
 
 TROPHY_MILESTONE = "trophy"
 BADGE_PREFIX = "badge:"
@@ -25,6 +27,7 @@ class InstalledRoadmap:
     roadmap: Roadmap
     module_names: Mapping[str, str]  # module id -> display name, for every module it uses
     status: RoadmapStatus
+    folder: Path | None = None  # the manifest's folder, where its videos are; None: no videos play
 
     @property
     def module_name(self) -> str:
@@ -38,6 +41,10 @@ class InstalledRoadmap:
     def installed(self, module_id: str) -> bool:
         """Whether that module is installed."""
         return module_id in self.module_names
+
+    def video_files(self, video: Video) -> VideoFiles | None:
+        """Where a video's files are, or None when the roadmap's folder isn't known."""
+        return video_files(self.folder, video) if self.folder is not None else None
 
 
 def milestones(entry: InstalledRoadmap) -> list[str]:
@@ -63,4 +70,20 @@ class MilestoneStore(Protocol):
 
     def mark_seen(self, entry: InstalledRoadmap) -> None:
         """Remember everything reached on the roadmap now."""
+        ...
+
+
+class WatchedVideos(Protocol):
+    """Remembers which roadmap videos the learner has watched to the end.
+
+    The Hub keeps one in its data folder; a module keeps its own. A map given none shows every
+    video as not yet watched.
+    """
+
+    def watched(self, video_id: str) -> bool:
+        """Whether the video was watched."""
+        ...
+
+    def mark_watched(self, video_id: str) -> None:
+        """Remember the video as watched."""
         ...

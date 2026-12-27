@@ -49,6 +49,24 @@ roadmap = with_details(roadmap, DETAILS)
 - Limits: 16 sections each, 24 points in a section, 2,000 characters in a paragraph or point. A bad section fails when the manifest is written, not in the Hub.
 - A kind the Hub doesn't know is drawn as a note, and a manifest with no details has no `details` key, so old and new Hubs and modules read each other's manifests.
 
+### Videos: watch first (optional)
+
+A course can have short films to watch before it (`karcytics_sdk.academy.videos`). The map draws a "▶ N min" mark on the path just before the station, the side panel lists them under "Watch first (optional)", and a click plays one in its own window. A video never locks or unlocks anything and earns no badge; once watched to the end its mark shows a tick (the Hub remembers it).
+
+```python
+from karcytics_sdk.academy.videos import Video
+
+Node("flow_course_1_fundamentals", videos=(
+    Video("flow_video_cytometer", "How a cytometer sees a cell", 6, "videos/VideoA.qml"),
+))
+```
+
+- A video is an animated QML scene, not a movie file, so it is small: `scene` is its `.qml` file, relative to the manifest's folder, and must stay inside it. Beside it, by the same stem: the narration (`VideoA.m4a`), the timeline (`VideoA.timeline.json`, given to the scene as its `tl` property) and the captions (`VideoA.vtt`).
+- The scene is a pure function of its `t` property (seconds). The player sets `t` from the narration's position, so pausing and seeking follow the sound.
+- The scene may load only files in its own folder and Qt's own QML modules; anything else (another folder, the network) is refused.
+- Sound needs QtMultimedia, which the Hub has and a module's PySide6-Essentials doesn't: in a module's own Academy, a click asks the learner to open the Academy from the Hub.
+- Ship the folder as package data next to the manifest. A manifest with no videos has no `videos` key, so old Hubs read new manifests.
+
 ## Challenges
 
 `karcytics_sdk.plugin.challenges`: a `Challenge` has a `brief` (the scenario) and tasks the learner answers in any order, in the ordinary UI. Each `ChallengeTask` has an `IAnswerChecker`:

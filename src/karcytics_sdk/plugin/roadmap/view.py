@@ -3,6 +3,9 @@
 The map (``RoadmapMap``) opens fitted to the whole roadmap and follows the window's size until the
 learner zooms (the buttons, Ctrl+scroll, a pinch, or a double-click on a station). Beside it,
 ``RoadmapDetail`` shows the roadmap or the selected station.
+
+A station's videos (its "▶ N min" marks, and its panel's "Watch first") play in a ``VideoPlayer``
+window; ``watched`` remembers which were watched to the end.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -23,13 +27,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...academy.installed import TROPHY_MILESTONE, InstalledRoadmap, MilestoneStore
+from ...academy.installed import TROPHY_MILESTONE, InstalledRoadmap, MilestoneStore, WatchedVideos
 from ..plugin_theme import Colors, Fonts, theme_manager
 from .ceremony import BadgeCeremony, awards_for
 from .detail import Legend, RoadmapDetail
 from .glyphs import CUP, pixmap
 from .layout import TROPHY, best_rows
 from .map_widget import RoadmapMap
+from .player import VideoPlayer, can_play
 from .widgets import plain_label
 
 
@@ -44,6 +49,7 @@ class RoadmapsView(QWidget):
         parent: QWidget | None = None,
         seen: MilestoneStore | None = None,
         host_module: str = "",
+        watched: WatchedVideos | None = None,
     ) -> None:
         """``host_module``: the module this page is shown inside ("" in the Hub), whose stations
         start in place, so the side panel doesn't say they open another window.
@@ -52,6 +58,8 @@ class RoadmapsView(QWidget):
         self._roadmaps = roadmaps
         self._host_module = host_module
         self._seen = seen  # None: nothing is celebrated (and nothing is written)
+        self._watched = watched  # None: no video counts as watched (and nothing is written)
+        self.player: QWidget | None = None  # the video playing, if any
         self._bursts: list[str] = []  # the map's bursts, played once the awards close
         self._current: InstalledRoadmap | None = None
         self._fit_mode = True  # follow the window's size until the learner zooms
@@ -70,6 +78,8 @@ class RoadmapsView(QWidget):
         self.map.pan_requested.connect(self._pan)
         self.map.focus_requested.connect(self.focus_node)
         self.detail.station_requested.connect(self.station_requested)
+        self.map.video_requested.connect(self.play_video)
+        self.detail.video_requested.connect(self.play_video)
         self.ceremony = BadgeCeremony(self)
         self.ceremony.finished.connect(self._play_bursts)
         theme_manager.theme_changed.connect(self.apply_styles)
@@ -198,9 +208,56 @@ class RoadmapsView(QWidget):
         self.progress_label.setText(f"{done} of {total} done  ·  {entry.module_name}")
         self.map.set_roadmap(roadmap, status)
         self.detail.show_roadmap(entry)
+        self._show_watched()
         self._celebrate(entry)
         self._fit_mode = True
         QTimer.singleShot(0, self._fit_later)
+
+    # ── Videos ────────────────────────────────────────────────────────────
+
+    def watched_ids(self) -> frozenset[str]:
+        """The current roadmap's videos the learner has watched."""
+        if self._current is None or self._watched is None:
+            return frozenset()
+        ids = (v.id for n in self._current.roadmap.nodes() for v in n.videos)
+        return frozenset(i for i in ids if self._watched.watched(i))
+
+    def _show_watched(self) -> None:
+        ids = self.watched_ids()
+        self.map.videos.watched = ids
+        self.map.update()
+        self.detail.set_watched(ids)
+
+    def play_video(self, node_id: str, video_id: str) -> None:
+        """Play one of a station's videos in its own window."""
+        entry = self._current
+        node = entry.roadmap.node(node_id) if entry is not None else None
+        video = next((v for v in node.videos if v.id == video_id), None) if node is not None else None
+        if entry is None or video is None:
+            return
+        if not can_play():
+            self.say(f"Open the Academy from the Karcytics Hub to watch “{video.title}”.")
+            return
+        files = entry.video_files(video)
+        if files is None or files.missing():
+            self.say(f"“{video.title}” isn't installed with {entry.module_name}. Update the module to get it.")
+            return
+        if self.player is not None and shiboken6.isValid(self.player):
+            self.player.close()
+        self.player = VideoPlayer(video, files, self, on_watched=self._on_watched)
+        self.player.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.player.open()  # modal over its window: the Academy is a modal dialog itself
+        self.player.raise_()
+        self.player.activateWindow()
+
+    def _on_watched(self, video_id: str) -> None:
+        if self._watched is not None:
+            self._watched.mark_watched(video_id)
+        self._show_watched()
+
+    def say(self, text: str) -> None:
+        """Tell the learner something about a video."""
+        QMessageBox.information(self, "Karcytics Academy", text)
 
     def _celebrate(self, entry: InstalledRoadmap) -> None:
         """Celebrate what was reached since the learner last looked, then remember it."""
