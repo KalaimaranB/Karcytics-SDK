@@ -9,9 +9,10 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 from karcytics_sdk.plugin.security_parser import SecurityParser
 
 from .trust_overrides import LocalTrustRegistry
-from .trust_path import ED25519_KEY_BYTES, TrustChain
+from .trust_path import ED25519_KEY_BYTES, TrustChain, TrustLink
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,17 @@ class VerificationResult:
     developer_name: str | None = None
     developer_key: str | None = None
     calculated_hashes: dict | None = None
+
+
+class _CheckFailed(Exception):
+    """One of the signature checks failed; the text is what the user is told."""
+
+
+# Never walked: development folders, full of files nobody signed.
+_PRUNED_FOLDERS = {".venv", "venv", ".git", "__pycache__", ".idea", ".vscode", ".pytest_cache", ".github"}
+# What may not hide in a folder that is excluded from signing.
+_SCRIPT_EXTENSIONS = (".py", ".pyw", ".qml", ".sh", ".exe", ".bat")
+_ANCHOR_ISSUERS = ("Karcytics Core Authority", "Karcytics Project Runner")
 
 
 class TrustManager:
@@ -184,6 +196,7 @@ class TrustManager:
         SDKs, which did skip the check; nothing returns it any more.)
         """
         logger.debug("Verifying plugin %s", plugin_path.name)
+        integrity_result: VerificationResult | None = None
         try:
             # 1. Authenticity: Double-Signing & RBAC Checks
             auth_result = self._verify_signatures(plugin_path)
@@ -221,262 +234,174 @@ class TrustManager:
             return VerificationResult(
                 success=False,
                 error_message=f"Critical Verification Error: {str(e)}",
-                calculated_hashes=integrity_result.calculated_hashes if "integrity_result" in locals() else None,
+                calculated_hashes=integrity_result.calculated_hashes if integrity_result else None,
             )
 
-    def _verify_signatures(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0911, PLR0912, PLR0915 - each trust check returns its own failure, read top to bottom
+    # ---- who signed it -------------------------------------------------------
+
+    def _verify_signatures(self, plugin_path: Path) -> VerificationResult:
         """Verifies multi-level trust chains, double-signing, and Signing RBAC."""
-        chain_file = plugin_path / "trust_chain.json"
-        sig_file = plugin_path / "signature.bin"
-        project_sig_file = plugin_path / "project_signature.bin"
-        manifest_file = plugin_path / "pyproject.toml"
-        security_file = plugin_path / "security.json"
-
-        if not chain_file.exists():
-            return VerificationResult(
-                success=False,
-                error_message="Security Error: trust_chain.json missing. Plugin is untrusted.",
-            )
-        if not sig_file.exists() or not security_file.exists():
-            return VerificationResult(
-                success=False,
-                error_message="Security Error: signature.bin or security.json missing.",
-            )
-
         try:
-            # 1. Parse & Verify manifest and security ledger Split-Manifest bindings
-            parser = ManifestParser()
-            manifest_data = parser.parse_file(manifest_file)
+            self._require_signing_files(plugin_path)
+            manifest, ledger = self._read_bound_manifest(plugin_path)
+            names, path = self._trusted_keys(self._read_chain(plugin_path))
+            signed_bytes = json.dumps(ledger, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
-            sec_parser = SecurityParser()
-            security_data = sec_parser.parse_file(str(security_file))
-
-            sec_parser.verify_manifest_binding(manifest_file, security_data)
-
-            if manifest_data.get("id") != plugin_path.name:
-                return VerificationResult(
-                    success=False,
-                    error_message="Identity Mismatch: Plugin ID does not match folder name.",
-                )
-
-            # 2. Load and verify trust links recursively
-            chain = TrustChain.from_file(chain_file)
-            if not chain or not chain.links:
-                return VerificationResult(success=False, error_message="Invalid or empty trust chain.")
-
-            verified_dev_keys: dict[str, str] = {}
-            verified_links = []
-
-            unverified_links = chain.links.copy()
-            progress = True
-            while progress:
-                progress = False
-                for link in unverified_links[:]:
-                    sub_bytes = bytes.fromhex(link.subject_pub)
-                    sig_bytes = bytes.fromhex(link.signature)
-
-                    verified = False
-
-                    # Check roots
-                    for root_key in self.trusted_roots:
-                        try:
-                            root_key.verify(sig_bytes, sub_bytes)
-                            verified = True
-                            break
-                        except Exception:
-                            continue
-
-                    # Check already verified keys
-                    if not verified:
-                        for pub_hex, name in verified_dev_keys.items():
-                            if link.issuer_name == name:
-                                parent_key = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
-                                try:
-                                    parent_key.verify(sig_bytes, sub_bytes)
-                                    verified = True
-                                    break
-                                except InvalidSignature:
-                                    pass
-
-                    if verified:
-                        verified_dev_keys[link.subject_pub] = link.subject_name
-                        status = (
-                            "anchor"
-                            if link.issuer_name in ["Karcytics Core Authority", "Karcytics Project Runner"]
-                            else "verified"
-                        )
-                        verified_links.append({"name": link.subject_name, "status": status, "key": link.subject_pub})
-                        unverified_links.remove(link)
-                        progress = True
-
-            # Verify Leaf Developer signature on security.json canonical bytes
-            canonical_bytes = json.dumps(security_data, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-            dev_sig = sig_file.read_bytes()
-            dev_public_key = None
-            for link in chain.links:
-                if link.subject_pub in verified_dev_keys:
-                    pub_key = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(link.subject_pub))
-                    try:
-                        pub_key.verify(dev_sig, canonical_bytes)
-                        dev_public_key = pub_key
-                        break
-                    except InvalidSignature:
-                        continue
-
-            if not dev_public_key:
-                return VerificationResult(
-                    success=False,
-                    error_message="Invalid Plugin Signature (No trusted developer key could verify it).",
-                )
-
-            # 3. Enforce Signing RBAC and Consensus
-            required_cosigners = []
-            for author in manifest_data.get("authors", []):
-                if "sign_code" in author.get("permissions", []):
-                    required_cosigners.append(author["name"])
-
-            verified_names = set(verified_dev_keys.values())
-            for cosigner in required_cosigners:
-                if cosigner not in verified_names:
-                    return VerificationResult(
-                        success=False,
-                        error_message=f"Co-Author Untrusted: Required co-signer '{cosigner}' has not signed or is untrusted.",
-                    )
-
-            # 4. Secondary CI/CD Double-Signature verification (if present)
-            if project_sig_file.exists():
-                project_sig = project_sig_file.read_bytes()
-                project_public_key = None
-                for link in chain.links:
-                    if link.subject_pub in verified_dev_keys:
-                        pub_key = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(link.subject_pub))
-                        try:
-                            pub_key.verify(project_sig, canonical_bytes)
-                            project_public_key = pub_key
-                            break
-                        except InvalidSignature:
-                            continue
-
-                if not project_public_key:
-                    return VerificationResult(
-                        success=False,
-                        error_message="Invalid Project CI Co-Signature (Project check failed).",
-                    )
-
-            full_path = [{"name": "Karcytics Core", "status": "root"}] + list(reversed(verified_links))
-            return VerificationResult(success=True, trust_path=full_path)
-
+            if not self._signed_by_any(names, (plugin_path / "signature.bin").read_bytes(), signed_bytes):
+                raise _CheckFailed("Invalid Plugin Signature (No trusted developer key could verify it).")
+            self._require_co_signers(manifest, set(names.values()))
+            project_sig_file = plugin_path / "project_signature.bin"  # from the project's CI, if it has one
+            if project_sig_file.exists() and not self._signed_by_any(
+                names, project_sig_file.read_bytes(), signed_bytes
+            ):
+                raise _CheckFailed("Invalid Project CI Co-Signature (Project check failed).")
+        except _CheckFailed as e:
+            return VerificationResult(success=False, error_message=str(e))
         except Exception as e:
             return VerificationResult(success=False, error_message=f"Chain Verification Error: {str(e)}")
+        return VerificationResult(success=True, trust_path=[{"name": "Karcytics Core", "status": "root"}, *path])
 
-    def _check_integrity(self, plugin_path: Path) -> VerificationResult:  # noqa: C901, PLR0912 - hash check and backdoor audit share one file walk
+    @staticmethod
+    def _require_signing_files(plugin_path: Path) -> None:
+        if not (plugin_path / "trust_chain.json").exists():
+            raise _CheckFailed("Security Error: trust_chain.json missing. Plugin is untrusted.")
+        if not (plugin_path / "signature.bin").exists() or not (plugin_path / "security.json").exists():
+            raise _CheckFailed("Security Error: signature.bin or security.json missing.")
+
+    @staticmethod
+    def _read_bound_manifest(plugin_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The manifest and the ledger, once the ledger is shown to be about this manifest and folder."""
+        manifest_file = plugin_path / "pyproject.toml"
+        manifest = ManifestParser().parse_file(manifest_file)
+        parser = SecurityParser()
+        ledger = parser.parse_file(str(plugin_path / "security.json"))
+        parser.verify_manifest_binding(manifest_file, ledger)
+        if manifest.get("id") != plugin_path.name:
+            raise _CheckFailed("Identity Mismatch: Plugin ID does not match folder name.")
+        return manifest, ledger
+
+    @staticmethod
+    def _read_chain(plugin_path: Path) -> list[TrustLink]:
+        chain = TrustChain.from_file(plugin_path / "trust_chain.json")
+        if not chain or not chain.links:
+            raise _CheckFailed("Invalid or empty trust chain.")
+        return chain.links
+
+    def _trusted_keys(self, links: list[TrustLink]) -> tuple[dict[str, str], list[dict[str, str]]]:
+        """The keys in the chain that lead to a trusted root.
+
+        Returns each one's owner by public key (hex), and the steps from the
+        root's side to show the user. Goes over the links until a pass adds
+        nothing, because a link may come before the one it depends on.
+        """
+        names: dict[str, str] = {}
+        path: list[dict[str, str]] = []
+        waiting = list(links)
+        progress = True
+        while progress:
+            progress = False
+            for link in waiting[:]:
+                if not self._vouched_for(link, names):
+                    continue
+                names[link.subject_pub] = link.subject_name
+                status = "anchor" if link.issuer_name in _ANCHOR_ISSUERS else "verified"
+                path.append({"name": link.subject_name, "status": status, "key": link.subject_pub})
+                waiting.remove(link)
+                progress = True
+        return names, path[::-1]
+
+    def _vouched_for(self, link: TrustLink, names: dict[str, str]) -> bool:
+        """Whether a trusted root, or the already trusted issuer the link names, signed its key."""
+        subject = bytes.fromhex(link.subject_pub)
+        signature = bytes.fromhex(link.signature)
+        for root in self.trusted_roots:
+            try:
+                root.verify(signature, subject)
+                return True
+            except Exception:
+                continue
+        issuers = {pub: name for pub, name in names.items() if name == link.issuer_name}
+        return self._signed_by_any(issuers, signature, subject)
+
+    @staticmethod
+    def _signed_by_any(names: dict[str, str], signature: bytes, content: bytes) -> bool:
+        """Whether one of these keys (hex) made `signature` over `content`."""
+        for pub_hex in names:
+            try:
+                ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(signature, content)
+                return True
+            except InvalidSignature:
+                continue
+        return False
+
+    @staticmethod
+    def _require_co_signers(manifest: dict[str, Any], trusted_names: set[str]) -> None:
+        """Every author allowed to sign code has to be in the chain of trust."""
+        required = [a["name"] for a in manifest.get("authors", []) if "sign_code" in a.get("permissions", [])]
+        for name in required:
+            if name not in trusted_names:
+                raise _CheckFailed(f"Co-Author Untrusted: Required co-signer '{name}' has not signed or is untrusted.")
+
+    # ---- what is in the folder -----------------------------------------------
+
+    def _check_integrity(self, plugin_path: Path) -> VerificationResult:
         """Verifies every file against the signed security hashes and performs covert backdoor audits."""
         try:
             security_file = plugin_path / "security.json"
             if not security_file.exists():
                 return VerificationResult(success=False, error_message="Missing security.json ledger.")
+            ledger = SecurityParser().parse_file(str(security_file))
+            signed: dict[str, str] = ledger.get("hashes", {})
+            # Includes the signing files themselves (IGNORE_LIST), which can't hold their own hash.
+            ignored = self.IGNORE_LIST | {e.rstrip("/") for e in ledger.get("exclusions", [])}
 
-            sec_parser = SecurityParser()
-            security_data = sec_parser.parse_file(str(security_file))
-
-            signed_hashes = security_data.get("hashes", {})
-            raw_exclusions = security_data.get("exclusions", [])
-            custom_exclusions = {e.rstrip("/") for e in raw_exclusions}
-
-            active_ignore = self.IGNORE_LIST | custom_exclusions
-
-            found_files = set()
-            found_hashes: dict[str, str] = {}
-            integrity_passed = True
-            error_msg = ""
-
-            for root, dirs, files in os.walk(plugin_path):
-                # Prune standard development and system virtual environments to avoid scanning overhead and false backdoor triggers
-                PRUNE_DIRS = {
-                    ".venv",
-                    "venv",
-                    ".git",
-                    "__pycache__",
-                    ".idea",
-                    ".vscode",
-                    ".pytest_cache",
-                    ".github",
-                }
-                dirs[:] = [d for d in dirs if d not in PRUNE_DIRS]
-                # Process every single file to run covert backdoor audit checks
-                for file in files:
-                    # Ledger keys always use "/" (sign_plugin writes them that way). On
-                    # Windows os.path.relpath returns "\\" separators, so convert before
-                    # comparing, or every file looks unsigned there.
-                    rel_path = os.path.relpath(os.path.join(root, file), plugin_path).replace(os.sep, "/")
-
-                    # Determine if this file falls within any active ignore directories or list
-                    is_ignored = False
-                    path_parts = rel_path.split("/")
-                    for part in path_parts:
-                        if part in active_ignore:
-                            is_ignored = True
-                            break
-                    if file in active_ignore:
-                        is_ignored = True
-
-                    # 1. Smart Covert Backdoor Audit: Detect unauthorized Python or script files hiding in ignored folders
-                    if is_ignored:
-                        executable_exts = {".py", ".pyw", ".qml", ".sh", ".exe", ".bat"}
-                        if any(file.endswith(ext) for ext in executable_exts):
-                            if file not in ["signature.bin", "project_signature.bin", "dev_cert.bin"]:
-                                return VerificationResult(
-                                    success=False,
-                                    error_message=f"Unauthorized Executable in Excluded Directory: Found '{rel_path}' inside an ignored zone.",
-                                    calculated_hashes=found_hashes,
-                                )
-                        continue
-
-                    # Skip cryptographic verification assets
-                    if file in [
-                        "signature.bin",
-                        "project_signature.bin",
-                        "trust_chain.json",
-                        "pyproject.toml",
-                        "security.json",
-                    ]:
-                        continue
-
-                    found_files.add(rel_path)
-                    calc_hash = self._hash_file(os.path.join(root, file))
-                    found_hashes[rel_path] = calc_hash
-
-                    # 2. Check for unauthorized executable files in standard plugin directories
-                    if rel_path not in signed_hashes:
-                        if any(file.endswith(ext) for ext in self.MANDATORY_EXTENSIONS):
-                            integrity_passed = False
-                            if not error_msg:
-                                error_msg = f"Unauthorized File: {rel_path} is not in the signed security hashes."
-                        continue
-
-                    # 3. Check file hash match
-                    if calc_hash != signed_hashes.get(rel_path):
-                        integrity_passed = False
-                        if not error_msg:
-                            error_msg = f"Integrity Mismatch: {rel_path} has been tampered with."
-
-            # 4. Check for missing files
-            for signed_path in signed_hashes:
-                if signed_path not in found_files:
-                    integrity_passed = False
-                    if not error_msg:
-                        error_msg = f"Missing File: {signed_path} was signed but is not present on disk."
-
+            found: dict[str, str] = {}
+            problems: list[str] = []
+            for rel_path in self._files_in(plugin_path):
+                if not ignored.isdisjoint(rel_path.split("/")):
+                    if rel_path.endswith(_SCRIPT_EXTENSIONS):  # stop at once: nothing else matters now
+                        return VerificationResult(
+                            success=False,
+                            error_message=f"Unauthorized Executable in Excluded Directory: Found '{rel_path}' inside an ignored zone.",
+                            calculated_hashes=found,
+                        )
+                    continue
+                found[rel_path] = self._hash_file(os.path.join(plugin_path, rel_path))
+                problems += self._file_problems(rel_path, found[rel_path], signed)
+            problems += [
+                f"Missing File: {path} was signed but is not present on disk." for path in signed if path not in found
+            ]
             return VerificationResult(
-                success=integrity_passed,
-                trust_level="verified_developer" if integrity_passed else "untrusted",
-                error_message=error_msg,
-                calculated_hashes=found_hashes,
+                success=not problems,
+                trust_level="untrusted" if problems else "verified_developer",
+                error_message=problems[0] if problems else "",
+                calculated_hashes=found,
             )
-
         except Exception as e:
             return VerificationResult(success=False, error_message=f"Integrity Check Error: {str(e)}")
+
+    @staticmethod
+    def _files_in(plugin_path: Path) -> Iterator[str]:
+        """Every file in the plugin outside development folders, as the ledger writes paths.
+
+        Ledger keys always use "/" (sign_plugin writes them that way). On
+        Windows os.path.relpath returns backslashes, so convert before
+        comparing, or every file looks unsigned there.
+        """
+        for root, dirs, files in os.walk(plugin_path):
+            dirs[:] = [d for d in dirs if d not in _PRUNED_FOLDERS]
+            for file in files:
+                yield os.path.relpath(os.path.join(root, file), plugin_path).replace(os.sep, "/")
+
+    def _file_problems(self, rel_path: str, calculated: str, signed: dict[str, str]) -> list[str]:
+        """What is wrong with one file: unsigned though it can carry code or data, or changed since."""
+        if rel_path not in signed:
+            if rel_path.endswith(tuple(self.MANDATORY_EXTENSIONS)):
+                return [f"Unauthorized File: {rel_path} is not in the signed security hashes."]
+            return []
+        if calculated != signed[rel_path]:
+            return [f"Integrity Mismatch: {rel_path} has been tampered with."]
+        return []
 
     def _hash_file(self, full_path: str) -> str:
         """Utility to calculate SHA-256 for a file."""

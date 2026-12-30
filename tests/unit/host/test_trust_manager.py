@@ -175,3 +175,207 @@ def test_the_record_stays_usable_for_the_hub(plugin):
     del cache.data["my_plugin"]  # what the Hub's trust_module does
     cache._save()
     assert TrustCache().data == {}
+
+
+# ---- who signed it: every way that check fails -----------------------------------
+
+
+def _refused(plugin: SignedPlugin) -> str:
+    """The reason the plugin is refused, which is also what the signature check alone says."""
+    manager = plugin.manager()
+    result = manager.verify_plugin(plugin.path)
+    assert not result.success and result.trust_level == "untrusted"
+    assert result.trust_path is None
+    assert manager._verify_signatures(plugin.path).error_message == result.error_message
+    return result.error_message
+
+
+@pytest.mark.parametrize(
+    ("file", "message"),
+    [
+        ("trust_chain.json", "Security Error: trust_chain.json missing. Plugin is untrusted."),
+        ("signature.bin", "Security Error: signature.bin or security.json missing."),
+        ("security.json", "Security Error: signature.bin or security.json missing."),
+    ],
+)
+def test_a_missing_signing_file(plugin, file, message):
+    (plugin.path / file).unlink()
+    assert _refused(plugin) == message
+
+
+def test_a_plugin_in_another_ones_folder(plugin):
+    plugin.sign(plugin_id="other_plugin")
+    assert _refused(plugin) == "Identity Mismatch: Plugin ID does not match folder name."
+
+
+def test_a_manifest_changed_after_signing(plugin):
+    with open(plugin.path / "pyproject.toml", "a") as f:
+        f.write("# changed\n")
+    message = _refused(plugin)
+    assert message.startswith("Chain Verification Error: Cryptographic bind mismatch: pyproject.toml SHA-256")
+
+
+@pytest.mark.parametrize("content", ["[]", "not json", '[{"subject_name": "x"}]'])
+def test_an_empty_or_unreadable_chain(plugin, content):
+    plugin.write("trust_chain.json", content)
+    assert _refused(plugin) == "Invalid or empty trust chain."
+
+
+def test_a_link_that_is_not_hex(plugin):
+    plugin.links[0]["signature"] = "zz"
+    plugin.sign()
+    assert _refused(plugin).startswith("Chain Verification Error: non-hexadecimal number found")
+
+
+NO_DEVELOPER = "Invalid Plugin Signature (No trusted developer key could verify it)."
+
+
+def test_a_developer_nobody_vouches_for(plugin):
+    plugin.links = [plugin.link("Developer", plugin.developer, "Root", signed_by=Key.generate())]
+    plugin.sign()
+    assert _refused(plugin) == NO_DEVELOPER
+
+
+def test_a_ledger_signed_by_someone_else(plugin):
+    ledger = json.loads((plugin.path / "security.json").read_text())
+    (plugin.path / "signature.bin").write_bytes(plugin.signature(Key.generate(), ledger))
+    assert _refused(plugin) == NO_DEVELOPER
+
+
+def test_a_ledger_edited_to_match_an_edited_file(plugin):
+    edited = plugin.write("main.py", "tampered")
+    ledger = json.loads((plugin.path / "security.json").read_text())
+    ledger["hashes"]["main.py"] = hashlib.sha256(edited.read_bytes()).hexdigest()
+    plugin.write("security.json", json.dumps(ledger))
+    assert _refused(plugin) == NO_DEVELOPER
+
+
+def test_a_required_co_signer_who_is_not_in_the_chain(plugin):
+    plugin.sign(signers=("Developer", "Second"))
+    assert _refused(plugin) == "Co-Author Untrusted: Required co-signer 'Second' has not signed or is untrusted."
+
+
+def test_a_chain_through_another_developer_in_any_order(plugin):
+    lead = Key.generate()
+    plugin.links = [
+        plugin.link("Developer", plugin.developer, "Lead", lead),  # its parent comes later in the file
+        plugin.link("Lead", lead, "Karcytics Core Authority", plugin.root),
+    ]
+    plugin.sign(signers=("Developer", "Lead"))
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.success, result.error_message
+    assert [(step["name"], step["status"]) for step in result.trust_path] == [
+        ("Karcytics Core", "root"),
+        ("Developer", "verified"),
+        ("Lead", "anchor"),
+    ]
+
+
+def test_a_link_that_names_a_parent_which_did_not_sign_it(plugin):
+    plugin.links = [
+        plugin.link("Lead", Key.generate(), "Root", plugin.root),
+        plugin.link("Developer", plugin.developer, "Lead", signed_by=Key.generate()),
+    ]
+    plugin.sign()
+    assert _refused(plugin) == NO_DEVELOPER
+
+
+def test_the_project_co_signature(plugin):
+    runner = Key.generate()
+    plugin.links.append(plugin.link("Runner", runner, "Karcytics Project Runner", plugin.root))
+    plugin.sign()
+    ledger = json.loads((plugin.path / "security.json").read_text())
+
+    (plugin.path / "project_signature.bin").write_bytes(plugin.signature(runner, ledger))
+    assert plugin.manager().verify_plugin(plugin.path).success
+
+    (plugin.path / "project_signature.bin").write_bytes(plugin.signature(Key.generate(), ledger))
+    assert _refused(plugin) == "Invalid Project CI Co-Signature (Project check failed)."
+
+
+# ---- what is in the folder: every way that check fails ---------------------------
+
+
+def test_integrity_without_a_ledger(plugin):
+    (plugin.path / "security.json").unlink()
+    result = plugin.manager()._check_integrity(plugin.path)
+    assert not result.success and result.error_message == "Missing security.json ledger."
+
+
+def test_integrity_with_an_unreadable_ledger(plugin):
+    plugin.write("security.json", "{")
+    result = plugin.manager()._check_integrity(plugin.path)
+    assert not result.success
+    assert result.error_message.startswith("Integrity Check Error: Invalid JSON format:")
+
+
+def test_a_signed_file_that_is_gone(plugin):
+    (plugin.path / "main.py").unlink()
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.error_message == "Missing File: main.py was signed but is not present on disk."
+    assert set(result.calculated_hashes) == {"pkg/helper.py"}
+
+
+@pytest.mark.parametrize("folder", ["cache", "logs", "private"])
+def test_a_script_in_a_folder_that_is_not_signed(plugin, folder):
+    plugin.sign(exclusions=["private/"])
+    plugin.write(f"{folder}/notes.txt", "results are fine here")
+    assert plugin.manager().verify_plugin(plugin.path).success
+
+    plugin.write(f"{folder}/run.sh", "echo hello")
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert not result.success
+    assert result.error_message == (
+        f"Unauthorized Executable in Excluded Directory: Found '{folder}/run.sh' inside an ignored zone."
+    )
+
+
+def test_an_unsigned_file_matters_only_if_it_can_carry_code_or_data(plugin):
+    plugin.write("README.txt", "hello")
+    plugin.write("pkg/__pycache__/helper.txt", "not looked at")
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.success, result.error_message
+    assert set(result.calculated_hashes) == {"main.py", "pkg/helper.py", "README.txt"}
+
+    plugin.write("native.so", "binary")
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.error_message == "Unauthorized File: native.so is not in the signed security hashes."
+
+
+def test_the_first_problem_found_is_the_one_reported(plugin):
+    plugin.write("main.py", "tampered")
+    (plugin.path / "pkg" / "helper.py").unlink()
+    result = plugin.manager()._check_integrity(plugin.path)
+    assert result.error_message == "Integrity Mismatch: main.py has been tampered with."
+    assert result.trust_level == "untrusted"
+    assert result.calculated_hashes == {"main.py": hashlib.sha256(b"tampered").hexdigest()}
+
+
+# ---- the two together ------------------------------------------------------------
+
+
+def test_the_signature_problem_is_reported_before_the_files(plugin):
+    plugin.write("main.py", "tampered")
+    (plugin.path / "trust_chain.json").unlink()
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.error_message == "Security Error: trust_chain.json missing. Plugin is untrusted."
+    assert set(result.calculated_hashes) == {"main.py", "pkg/helper.py"}  # what "trust anyway" records
+
+
+def test_a_state_the_user_trusted_passes_until_it_changes(plugin):
+    plugin.write("main.py", "my own edit")
+    manager = plugin.manager()
+    manager.overrides.trust_current_state("my_plugin", manager.verify_plugin(plugin.path).calculated_hashes)
+    result = manager.verify_plugin(plugin.path)
+    assert result.success and result.trust_level == "verified_local"
+
+    plugin.write("main.py", "another edit")
+    assert not manager.verify_plugin(plugin.path).success
+
+
+def test_an_unexpected_failure_is_a_refusal(plugin, monkeypatch):
+    manager = plugin.manager()
+    monkeypatch.setattr(manager, "_verify_signatures", lambda _path: 1 / 0)
+    result = manager.verify_plugin(plugin.path)
+    assert not result.success
+    assert result.error_message == "Critical Verification Error: division by zero"

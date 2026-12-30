@@ -69,8 +69,6 @@
       "KS360": 2
     },
     "src/karcytics_sdk/host/trust_manager.py": {
-      "KS302:TrustManager._check_integrity": 107,
-      "KS302:TrustManager._verify_signatures": 145,
       "KS320": 1,
       "KS342": 1,
       "KS360": 1
