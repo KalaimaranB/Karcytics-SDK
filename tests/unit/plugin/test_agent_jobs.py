@@ -20,7 +20,11 @@ def _module():
     actions.group("clustering", "Clustering", "Long runs.")
     started = {}
 
-    @actions.action(kind="compute", group="clustering")
+    @actions.action(
+        kind="compute",
+        group="clustering",
+        input_schema={"type": "object", "properties": {"population": {"type": "string"}}},
+    )
     def run_clustering(ctx, population: str):
         """Cluster a population in the background."""
         job = ctx.jobs.create(f"Clustering {population}")

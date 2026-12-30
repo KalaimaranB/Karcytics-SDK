@@ -84,16 +84,12 @@
       "KS301:AcademyManager": 44
     },
     "src/karcytics_sdk/plugin/academy_driver.py": {
-      "KS300": 793,
+      "KS300": 792,
       "KS342": 11,
-      "KS360": 5
+      "KS360": 1
     },
     "src/karcytics_sdk/plugin/academy_window.py": {
-      "KS302:AcademyCatalogWindow.__init__": 85,
-      "KS302:AcademyCatalogWindow._create_course_card": 174
-    },
-    "src/karcytics_sdk/plugin/agent.py": {
-      "KS360": 1
+      "KS302:AcademyCatalogWindow._create_course_card": 169
     },
     "src/karcytics_sdk/plugin/base.py": {
       "KS300": 626,
@@ -175,8 +171,8 @@
       "KS360": 4
     },
     "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
-      "KS300": 1304,
-      "KS302:run": 509,
+      "KS300": 1297,
+      "KS302:run": 504,
       "KS342": 15,
       "KS343": 1,
       "KS360": 25

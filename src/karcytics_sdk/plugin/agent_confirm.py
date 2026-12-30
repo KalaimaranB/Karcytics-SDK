@@ -35,6 +35,8 @@ class AgentConfirmBar(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 8, 8, 8)
         self.question = QLabel(f"🤖 {question}")
+        # Names in the question come from files and from the assistant: never read them as HTML.
+        self.question.setTextFormat(Qt.TextFormat.PlainText)
         self.question.setWordWrap(True)
         self.question.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.countdown = QLabel()

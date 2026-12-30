@@ -77,8 +77,20 @@ def delete_population(ctx, population): ...
 A handler whose first parameter is `ctx` receives an `AgentContext`:
 
 - `ctx.policy`: the `AgentPolicy` for this call (`hide_sample_names`, `keywords`/`filter_keywords()`, `pictures`, `events`, `max_events`, `max_event_channels`, …).
-- `ctx.sample_name(real)` and `ctx.real_sample(given)`: when the user hides sample names, samples are `S1`, `S2`… to the assistant, numbered once per module process. Call these unconditionally; with names shown they return what they're given. `ctx.aliases.redact(text)` replaces real names inside free text. Pictures that show sample names must be drawn with the aliases.
+- `ctx.sample_name(real)` and `ctx.real_sample(given)`: when the user hides sample names, samples are `S1`, `S2`… to the assistant, numbered once per module process. Call these unconditionally; with names shown they return what they're given. Pictures that show sample names must be drawn with the aliases.
 - `ctx.confirm(question)`: ask in the window from inside a handler, when the question depends on what the handler finds.
+
+### Hidden sample names
+
+Set `actions.sample_names` to a function that gives the real name of every sample, in the order they are listed:
+
+```python
+actions.sample_names = lambda: [s.name for s in panel.samples()]
+```
+
+When the user hides sample names, the SDK calls it before each action and numbers the samples (`S1`, `S2`…). Everything that goes back to the assistant is then cleaned of real names: text and keys at any depth, every part of an `AgentResult`, job reports and results, and error messages. A handler can return real names and needs no cleaning of its own. If the function fails, the action doesn't run. The question in the confirm bar is for the user and keeps the real names.
+
+A name is replaced only where no letter or digit touches it, so a sample called "A" leaves other words alone.
 
 ### Long jobs
 
@@ -114,8 +126,8 @@ hears it. Finished jobs are kept for the last 20.
 - **Changes go through the module's normal functions** (the ones its buttons call), so they appear on screen and in undo history. Give such an action `kind=CHANGE` (or `mutates=True`): it is refused when the user only allows reading.
 - **Descriptions are for the assistant.** Say what the action returns, what the units are, and when to use it instead of another action.
 - **Errors the assistant can fix** are an `AgentActionError` with a plain message. Any other exception is reported as a failure and logged.
-- **Results:** a string, a JSON-serialisable value (numpy values are converted), an `AgentImage`, or an `AgentResult` with several of these. `None` reads as "Done.".
-- **Inputs are checked** against the schema before the handler runs (type, required, enum, ranges, lengths, items, `additionalProperties: false`).
+- **Results:** a string, a JSON-serialisable value (numpy values are converted; sent as compact JSON), an `AgentImage`, or an `AgentResult` with several of these. `None` reads as "Done.". JSON over 200,000 characters is refused with a message to ask for less, never cut; plain text is cut with a note.
+- **Inputs are checked** against the schema before the handler runs (type, required, enum, ranges, lengths, items). An argument the schema doesn't declare is refused, naming the closest one that exists; set `additionalProperties` in the schema to allow others.
 
 ## Wire protocol
 
@@ -129,6 +141,8 @@ The Hub sends two requests over the module's stdio control pipe:
 Without a `policy` (an older Hub), the defaults apply: full access, everything shared except event values, asking only for `confirm` actions. A protocol 1 Hub reads `mutates` and ignores the rest. A module on an older SDK answers both with `{"error": "Unknown method ..."}`, which the Hub reads as "no actions". `ready` is false while a module built with a factory is still creating its panel.
 
 ::: karcytics_sdk.plugin.agent
+
+::: karcytics_sdk.plugin.agent_results
 
 ::: karcytics_sdk.plugin.agent_policy
 

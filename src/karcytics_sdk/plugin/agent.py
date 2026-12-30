@@ -62,6 +62,12 @@ Rules a module's actions follow:
   the module's normal functions, the ones its buttons call, so the change is
   in undo history and shows on screen. The Hub hides mutating actions when
   the user only allows reading.
+* Set `actions.sample_names` to a function giving every sample's real name. When
+  the user hides sample names, whatever goes back to the assistant is then
+  cleaned of them here, whichever way an action comes to mention one. Only
+  pictures are the handler's own job.
+* An argument the schema doesn't declare is refused, unless the schema sets
+  ``additionalProperties`` itself.
 * Raise `AgentActionError` for a problem the assistant should read and act
   on ("no sample is selected"). Any other exception is reported as a failure.
 
@@ -82,9 +88,7 @@ A module on an SDK without this file answers both with
 
 from __future__ import annotations
 
-import base64
 import inspect
-import json
 import logging
 import re
 import textwrap
@@ -105,6 +109,15 @@ from .agent_policy import (
     AgentPolicy,
     SampleAliases,
 )
+from .agent_results import (
+    AgentImage,
+    AgentResult,
+    ResultTooLargeError,
+    error_result,
+    redacted,
+    to_wire_result,
+    without_pictures,
+)
 from .agent_schema import validate_arguments
 
 logger = logging.getLogger(__name__)
@@ -116,55 +129,11 @@ LIST_METHOD = "agent_actions"
 RUN_METHOD = "agent_run"
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
-# What one result may carry across the pipe. A plot image at the size an
-# assistant reads without shrinking it is a few hundred KB as PNG; this cap
-# only stops a runaway result from stalling the control pipe.
-MAX_RESULT_BYTES = 12 * 1024 * 1024
-MAX_TEXT_CHARS = 200_000
 _EMPTY_SCHEMA: dict[str, Any] = {"type": "object", "properties": {}}
 
 
 class AgentActionError(Exception):
     """A problem the assistant should read and act on, reported as an error result."""
-
-
-@dataclass(frozen=True)
-class AgentImage:
-    """An image in an action's result. Build one with `from_qimage` or `from_widget`."""
-
-    data: bytes
-    mime_type: str = "image/png"
-
-    @classmethod
-    def from_qimage(cls, image: Any, max_side: int | None = None) -> AgentImage:
-        """Encode a `QImage` as PNG, scaled down so its long side is at most `max_side`."""
-        from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-
-        if max_side and max(image.width(), image.height()) > max_side:
-            image = image.scaled(
-                max_side,
-                max_side,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        array = QByteArray()
-        buffer = QBuffer(array)
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        image.save(buffer, "PNG")
-        buffer.close()
-        return cls(bytes(array.data()))
-
-    @classmethod
-    def from_widget(cls, widget: Any, max_side: int | None = None) -> AgentImage:
-        """Capture a widget exactly as it is drawn on screen."""
-        return cls.from_qimage(widget.grab().toImage(), max_side=max_side)
-
-
-@dataclass
-class AgentResult:
-    """A result with several parts, for example a plot image and a summary of it."""
-
-    parts: list[Any] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -267,6 +236,8 @@ class AgentActions:
         self._groups: dict[str, AgentGroup] = {}
         self.aliases = SampleAliases()
         self.jobs = AgentJobs()
+        # Every sample's real name, asked for before each call when the user hides them.
+        self.sample_names: Callable[[], Iterable[str]] | None = None
         self.group(CORE_GROUP, "Core", "Look at the analysis: samples, channels, populations and plots.")
         if guide:
             text = textwrap.dedent(guide).strip()
@@ -327,6 +298,7 @@ class AgentActions:
         if schema.get("type") != "object":
             raise ValueError(f"Action {name!r}: input_schema must be a JSON Schema with type 'object'.")
         schema.setdefault("properties", {})
+        schema.setdefault("additionalProperties", False)
         kind = kind or (CHANGE if mutates else READ)
         if kind not in KINDS:
             raise ValueError(f"Action {name!r}: kind must be one of {KINDS}.")
@@ -388,7 +360,8 @@ class AgentActions:
         return [g.descriptor() for g in self._groups.values() if g.id in used]
 
     def context(self, name: str, policy: AgentPolicy, confirmer: Confirmer | None = None) -> AgentContext:
-        self.aliases.hidden = policy.hide_sample_names
+        """What the handler gets as `ctx`. With names hidden, raises if the samples can't be listed."""
+        self._apply_hiding(policy)
         return AgentContext(name, policy, self.aliases, confirmer or _refuse_all, self.jobs)
 
     def run(
@@ -404,31 +377,65 @@ class AgentActions:
         `confirmer` answers "may the assistant do this?"; the module process
         passes one that asks in the window, tests pass their own.
         """
-        action = self._actions.get(name)
         policy = policy or AgentPolicy()
-        arguments = arguments if arguments is not None else {}
-        problem = self._problem(name, action, policy, arguments)
-        if problem or action is None:
-            return error_result(problem or f"No action {name!r}.")
-        ctx = self.context(name, policy, confirmer)
         try:
-            if policy.asks_before(action.kind, bool(action.confirm)) and not ctx.confirm(
-                self._question(action, ctx, arguments)
-            ):
-                return error_result(f"The user did not allow {name}. Ask them before trying it again.")
-            value = _call(action.handler, ctx, arguments)
+            ctx = self.context(name, policy, confirmer)
+        except Exception:  # not one word of it goes back: it may well hold a name
+            logger.exception("Listing the samples to hide failed.", extra={"log_event": "agent_names_failed"})
+            return error_result("Nothing was done: the user hides sample names, and they could not be hidden.")
+        action = self._actions.get(name)
+        failed = False
+        try:
+            value = self._perform(name, action, ctx, arguments if arguments is not None else {})
         except AgentActionError as exc:
-            return error_result(str(exc))
+            value, failed = str(exc), True
         except Exception as exc:  # a broken action must not take the module down
             logger.exception("Assistant action failed.", extra={"log_event": "agent_action_failed", "action": name})
-            return error_result(f"{name} failed: {type(exc).__name__}: {exc}")
-        if not policy.pictures and isinstance(value, (AgentImage, AgentResult)):
-            value = _without_pictures(value)
+            value, failed = f"{name} failed: {type(exc).__name__}: {exc}", True
         try:
-            return to_wire_result(value)
-        except (TypeError, ValueError) as exc:
-            logger.exception("Assistant action returned an unusable result.", extra={"action": name})
-            return error_result(f"{name} returned a result that can't be sent: {exc}")
+            return self._answer(ctx, value, failed)
+        except ResultTooLargeError as exc:
+            done = "The action itself was carried out. " if action is not None and action.mutates else ""
+            return error_result(f"{done}{exc}")
+
+    def _perform(self, name: str, action: AgentAction | None, ctx: AgentContext, arguments: dict[str, Any]) -> Any:
+        """The handler's value. Raises `AgentActionError` with the reason when the call may not run."""
+        problem = self._problem(name, action, ctx.policy, arguments)
+        if problem or action is None:
+            raise AgentActionError(problem or f"No action {name!r}.")
+        if ctx.policy.asks_before(action.kind, bool(action.confirm)):
+            if not ctx.confirm(self._question(action, ctx, arguments)):
+                raise AgentActionError(f"The user did not allow {name}. Ask them before trying it again.")
+            # The window kept working while it waited, so another call may have changed this.
+            self.aliases.hidden = ctx.policy.hide_sample_names
+        return _call(action.handler, ctx, arguments)
+
+    def _answer(self, ctx: AgentContext, value: Any, failed: bool) -> dict[str, Any]:
+        """The wire result for `value`, holding only what the user lets the assistant see."""
+        policy = ctx.policy
+        if not policy.pictures and isinstance(value, (AgentImage, AgentResult)):
+            value = without_pictures(value)
+        try:
+            self._apply_hiding(policy)  # again: the action may have added or renamed a sample
+        except Exception:
+            logger.exception("Listing the samples to hide failed.", extra={"log_event": "agent_names_failed"})
+            return error_result(
+                "The answer is withheld: the user hides sample names, and they could not be hidden. "
+                "The action itself may have been carried out."
+            )
+        try:
+            result = to_wire_result(redacted(value, self.aliases) if policy.hide_sample_names else value)
+        except ResultTooLargeError:
+            raise
+        except Exception as exc:
+            logger.exception("Assistant action returned an unusable result.", extra={"action": ctx.action})
+            return error_result(self.aliases.redact(f"{ctx.action} returned a result that can't be sent: {exc}"))
+        return {**result, "isError": failed}
+
+    def _apply_hiding(self, policy: AgentPolicy) -> None:
+        self.aliases.hidden = policy.hide_sample_names
+        if policy.hide_sample_names and self.sample_names is not None:
+            self.aliases.register(self.sample_names())
 
     def _problem(
         self, name: str, action: AgentAction | None, policy: AgentPolicy, arguments: dict[str, Any]
@@ -450,58 +457,6 @@ class AgentActions:
             return str(_call(action.confirm, ctx, arguments))
         shown = ", ".join(f"{k}={v!r}" for k, v in arguments.items())
         return f"The assistant wants to run {action.title or action.name}({shown})."
-
-
-def _without_pictures(value: AgentImage | AgentResult) -> AgentResult | str:
-    if isinstance(value, AgentImage):
-        return "(The picture was left out: the user does not share pictures.)"
-    kept = [part for part in value.parts if not isinstance(part, AgentImage)]
-    if len(kept) < len(value.parts):
-        kept.append("(Pictures were left out: the user does not share pictures.)")
-    return AgentResult(kept)
-
-
-def error_result(message: str) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": message}], "isError": True}
-
-
-def _content_item(value: Any) -> dict[str, Any]:
-    if isinstance(value, AgentImage):
-        return {"type": "image", "data": base64.b64encode(value.data).decode("ascii"), "mimeType": value.mime_type}
-    if isinstance(value, str):
-        text = value
-    else:
-        text = json.dumps(value, indent=2, default=_json_default, ensure_ascii=False)
-    if len(text) > MAX_TEXT_CHARS:
-        text = text[:MAX_TEXT_CHARS] + f"\n… (cut at {MAX_TEXT_CHARS} characters)"
-    return {"type": "text", "text": text}
-
-
-def _json_default(value: Any) -> Any:
-    # numpy scalars and arrays, paths, sets: whatever an analysis naturally hands back.
-    if hasattr(value, "tolist"):
-        return value.tolist()
-    if hasattr(value, "item"):
-        return value.item()
-    if isinstance(value, (set, frozenset, tuple)):
-        return list(value)
-    return str(value)
-
-
-def to_wire_result(value: Any) -> dict[str, Any]:
-    """Turn what a handler returned into the wire result."""
-    parts: Iterable[Any]
-    if isinstance(value, AgentResult):
-        parts = value.parts
-    elif value is None:
-        parts = ["Done."]
-    else:
-        parts = [value]
-    content = [_content_item(part) for part in parts]
-    size = sum(len(item.get("data", "")) + len(item.get("text", "")) for item in content)
-    if size > MAX_RESULT_BYTES:
-        raise ValueError(f"result is {size // 1024} KB, over the {MAX_RESULT_BYTES // (1024 * 1024)} MB limit")
-    return {"content": content, "isError": False}
 
 
 class RequestDispatcherLike(Protocol):
@@ -589,6 +544,7 @@ __all__ = [
     "AgentImage",
     "AgentResult",
     "RequestDispatcherLike",
+    "ResultTooLargeError",
     "error_result",
     "to_wire_result",
     "validate_arguments",

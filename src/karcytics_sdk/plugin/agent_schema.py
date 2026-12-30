@@ -7,7 +7,8 @@ assistant but not enforced; the handler checks it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from difflib import get_close_matches
 from typing import Any
 
 _TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
@@ -51,6 +52,15 @@ def _check_array(value: list[Any], schema: dict[str, Any], path: str) -> list[st
     return problems
 
 
+def _unknown_argument(key: str, known: Iterable[str], path: str) -> str:
+    """Name an argument that isn't in the schema, the known one it most resembles, and all known ones."""
+    by_lower = {name.lower(): name for name in known}
+    close = get_close_matches(str(key).lower(), by_lower, n=1)
+    hint = f" (did you mean '{by_lower[close[0]]}'?)" if close else ""
+    listed = ", ".join(by_lower.values()) or "none"
+    return f"{path}.{key} is not a known argument{hint}. Known arguments: {listed}"
+
+
 def _check_object(value: dict[str, Any], schema: dict[str, Any], path: str) -> list[str]:
     properties = schema.get("properties", {})
     problems = [f"{path}.{key} is required" for key in schema.get("required", []) if key not in value]
@@ -58,7 +68,7 @@ def _check_object(value: dict[str, Any], schema: dict[str, Any], path: str) -> l
         if key in properties:
             problems.extend(validate_arguments(item, properties[key], f"{path}.{key}"))
         elif schema.get("additionalProperties") is False:
-            problems.append(f"{path}.{key} is not a known argument")
+            problems.append(_unknown_argument(key, properties, path))
     return problems
 
 

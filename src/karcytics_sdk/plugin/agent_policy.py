@@ -12,6 +12,7 @@ gets full access with event values off.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields
@@ -150,18 +151,42 @@ class SampleAliases:
     def __init__(self) -> None:
         self._alias: dict[str, str] = {}
         self._real: dict[str, str] = {}
+        self._last = 0
+        self._reserved: set[str] = set()  # real names an alias must not look like
+        self._pattern: re.Pattern[str] | None = None  # rebuilt after a new name
+        self._written: dict[str, str] = {}  # each way a real name may be written -> its alias
         self.hidden = False
+
+    def register(self, names: Iterable[str]) -> None:
+        """Give every sample in `names` its alias, in order. Those that have one keep it."""
+        known = [str(name) for name in names if name]
+        self._reserved.update(known)
+        for name in known:
+            self._assign(name)
+
+    def _assign(self, real: str) -> str:
+        alias = self._alias.get(real)
+        if alias is None:
+            self._reserved.add(real)
+            # A sample may really be called "S2": skip that number, or text already
+            # holding the alias S2 would read as that sample.
+            alias = self._next_alias()
+            while alias in self._reserved:
+                alias = self._next_alias()
+            self._alias[real] = alias
+            self._real[alias] = real
+            self._pattern = None
+        return alias
+
+    def _next_alias(self) -> str:
+        self._last += 1
+        return f"S{self._last}"
 
     def name_for(self, real: str) -> str:
         """What the assistant is shown for this sample."""
         if not self.hidden:
             return real
-        alias = self._alias.get(real)
-        if alias is None:
-            alias = f"S{len(self._alias) + 1}"
-            self._alias[real] = alias
-            self._real[alias] = real
-        return alias
+        return self._assign(real)
 
     def real_for(self, given: str) -> str:
         """The real sample name for what the assistant wrote (an alias, or a real name)."""
@@ -171,12 +196,29 @@ class SampleAliases:
         return text
 
     def redact(self, text: str) -> str:
-        """Replace every known real sample name in free text with its alias."""
-        if not self.hidden or not self._alias:
+        """Replace every known real sample name in free text with its alias.
+
+        A name counts only where no letter or digit touches it, so a sample
+        called "A" leaves other words alone ("_" and "." do not count as
+        letters). Longer names win, and it is one pass: an alias just written
+        is never itself replaced.
+        """
+        if not self.hidden:
             return text
-        for real in sorted(self._alias, key=len, reverse=True):
-            text = text.replace(real, self._alias[real])
-        return text
+        pattern = self._pattern or self._compile()
+        return pattern.sub(lambda found: self._written[found.group()], text) if self._written else text
+
+    def _compile(self) -> re.Pattern[str]:
+        self._written = {}
+        for real, alias in self._alias.items():
+            if real.strip():
+                # Error messages often hold a name's repr, and ready-made JSON its escaped form.
+                for written in (repr(real)[1:-1], json.dumps(real)[1:-1]):
+                    self._written.setdefault(written, alias)
+        self._written.update({real: alias for real, alias in self._alias.items() if real.strip()})
+        longest_first = sorted(self._written, key=len, reverse=True)
+        self._pattern = re.compile(rf"(?<![^\W_])(?:{'|'.join(map(re.escape, longest_first))})(?![^\W_])")
+        return self._pattern
 
 
 __all__ = [

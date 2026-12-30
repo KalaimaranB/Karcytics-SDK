@@ -1,7 +1,7 @@
 """Protocol 2: groups, kinds, what an action sends, and the user's policy."""
 
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QWidget
 
@@ -22,6 +22,10 @@ from karcytics_sdk.plugin.agent_policy import (
 )
 
 
+def _takes(argument: str) -> dict[str, object]:
+    return {"type": "object", "properties": {argument: {"type": "string"}}}
+
+
 def _flow_like() -> tuple[AgentActions, list[str]]:
     calls: list[str] = []
     actions = AgentActions(guide="Plot first, then gate.")
@@ -34,12 +38,12 @@ def _flow_like() -> tuple[AgentActions, list[str]]:
         """List the samples."""
         return [ctx.sample_name(n) for n in ("Tube A.fcs", "Tube B.fcs")]
 
-    @actions.action(kind=VIEW, sends=[NAMES])
+    @actions.action(kind=VIEW, sends=[NAMES], input_schema=_takes("sample"))
     def show_plot(sample):
         """Show a plot."""
         calls.append(f"show {sample}")
 
-    @actions.action(group="gating", kind=CHANGE, sends=[NAMES, SUMMARIES])
+    @actions.action(group="gating", kind=CHANGE, sends=[NAMES, SUMMARIES], input_schema=_takes("sample"))
     def add_gate(ctx, sample):
         """Add a gate."""
         calls.append(f"gate {ctx.real_sample(sample)}")
@@ -49,6 +53,7 @@ def _flow_like() -> tuple[AgentActions, list[str]]:
         group="gating",
         kind=CHANGE,
         sends=[NAMES],
+        input_schema=_takes("population"),
         confirm=lambda population: f"Delete {population} and 3 below it?",
     )
     def delete_population(population):
@@ -242,6 +247,10 @@ def test_the_bar_answers_allow_deny_and_timeout(qtbot):
         bar = window.findChild(AgentConfirmBar)
         assert bar is not None and "Delete CD4+?" in bar.question.text()
         getattr(bar, button_name).click()
+
+    asked = AgentConfirmBar(window, "Delete <b>CD4+</b>?", 5)
+    assert asked.question.textFormat() == Qt.TextFormat.PlainText  # names are shown, not rendered
+    asked.setParent(None)
 
     QTimer.singleShot(50, lambda: click("allow_button"))
     assert ask_in_window(window, "Delete CD4+?") is True

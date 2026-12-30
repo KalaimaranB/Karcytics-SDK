@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 
 import pytest
 
@@ -52,7 +53,7 @@ def test_decorator_uses_the_function_name_and_docstring():
     assert descriptor == {
         "name": "list_samples",
         "description": "List the samples.\n\nOne per loaded file.",
-        "input_schema": {"type": "object", "properties": {}},
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
         "group": "core",
         "kind": "read",
         "sends": [],
@@ -108,7 +109,7 @@ def test_structured_values_become_json_text():
     actions = AgentActions()
     actions.add("stats", lambda: {"count": np.int64(5), "means": np.array([1.5, 2.0])}, description="d")
 
-    assert _text(actions.run("stats")) == '{\n  "count": 5,\n  "means": [\n    1.5,\n    2.0\n  ]\n}'
+    assert _text(actions.run("stats")) == '{"count":5,"means":[1.5,2.0]}'
 
 
 def test_none_reads_as_done():
@@ -169,12 +170,80 @@ def test_an_unexpected_exception_becomes_an_error_result():
 
 
 def test_a_result_that_cannot_be_sent_is_an_error(monkeypatch):
-    monkeypatch.setattr("karcytics_sdk.plugin.agent.MAX_RESULT_BYTES", 10)
+    monkeypatch.setattr("karcytics_sdk.plugin.agent_results.MAX_RESULT_BYTES", 10)
     actions = AgentActions()
     actions.add("big", lambda: AgentImage(b"x" * 100), description="d")
     result = actions.run("big")
     assert result["isError"] is True
     assert "limit" in _text(result)
+
+
+def _taking(**properties):
+    actions = AgentActions()
+    schema = {"type": "object", "properties": properties}
+    actions.add("add_gate", lambda **kw: str(sorted(kw)), description="d", input_schema=schema)
+    return actions
+
+
+def test_an_undeclared_argument_is_refused_with_the_closest_known_one():
+    actions = _taking(parent={"type": "string"}, name={"type": "string"})
+
+    result = actions.run("add_gate", {"parrent": "Cells"})
+
+    assert result["isError"] is True
+    assert "arguments.parrent is not a known argument (did you mean 'parent'?)" in _text(result)
+    assert "Known arguments: parent, name" in _text(result)
+
+
+def test_an_undeclared_argument_like_nothing_known_still_lists_what_is():
+    message = _text(_taking(parent={"type": "string"}).run("add_gate", {"zzz": 1}))
+    assert "did you mean" not in message
+    assert "Known arguments: parent" in message
+
+
+def test_a_schema_may_allow_more_arguments_itself():
+    actions = AgentActions()
+    schema = {"type": "object", "properties": {}, "additionalProperties": True}
+    actions.add("free", lambda **kw: str(sorted(kw)), description="d", input_schema=schema)
+    assert _text(actions.run("free", {"anything": 1})) == "['anything']"
+    assert schema == {"type": "object", "properties": {}, "additionalProperties": True}
+
+
+def test_a_wrong_choice_lists_the_allowed_ones():
+    message = _text(_taking(side={"enum": ["above", "below"]}).run("add_gate", {"side": "left"}))
+    assert "arguments.side must be one of ['above', 'below']" in message
+
+
+@pytest.mark.parametrize("as_text", [False, True])
+def test_json_that_is_too_long_is_refused_not_cut(monkeypatch, as_text):
+    monkeypatch.setattr("karcytics_sdk.plugin.agent_results.MAX_TEXT_CHARS", 50)
+    rows = list(range(100))
+    actions = AgentActions()
+    actions.add("events", lambda: json.dumps(rows) if as_text else rows, description="d")
+
+    result = actions.run("events")
+
+    assert result["isError"] is True
+    size = len(json.dumps(rows) if as_text else json.dumps(rows, separators=(",", ":")))
+    assert f"{size} characters" in _text(result) and "limit of 50" in _text(result)
+    assert "fewer events, channels, bins or samples" in _text(result)
+    assert "carried out" not in _text(result)
+
+
+def test_a_change_whose_result_is_too_long_says_the_change_was_made(monkeypatch):
+    monkeypatch.setattr("karcytics_sdk.plugin.agent_results.MAX_TEXT_CHARS", 50)
+    actions = AgentActions()
+    actions.add("copy_gates", lambda: list(range(100)), description="d", mutates=True)
+    assert "The action itself was carried out." in _text(actions.run("copy_gates"))
+
+
+def test_plain_text_that_is_too_long_is_cut_with_a_note(monkeypatch):
+    monkeypatch.setattr("karcytics_sdk.plugin.agent_results.MAX_TEXT_CHARS", 50)
+    actions = AgentActions()
+    actions.add("prose", lambda: "[note] " + "word " * 40, description="d")
+    result = actions.run("prose")
+    assert result["isError"] is False
+    assert "cut at 50 characters" in _text(result)
 
 
 @pytest.mark.parametrize(
