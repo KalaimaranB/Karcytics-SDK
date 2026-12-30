@@ -248,13 +248,11 @@ def test_trust_manager_verify_plugin_successful_chain(temp_sec_env, tmp_path):
     assert res.trust_path[1]["name"] == "Onboarding Root"
     assert res.trust_path[2]["name"] == "Developer"
 
-    # Test cached loading performance path
-    cached_res = tm.verify_plugin(plugin_dir)
-    assert cached_res.success is True
-    assert cached_res.trust_level == "verified_cache"
-
-    # Reset Cache
-    tm._get_cache().clear()
+    # A second check is a full one too: no earlier result is taken on trust.
+    second_res = tm.verify_plugin(plugin_dir)
+    assert second_res.success is True
+    assert second_res.trust_level == "verified_developer"
+    assert second_res.calculated_hashes == {"main.py": py_hash}
 
     # 5. Tamper testing: alter python file content
     py_file.write_text("class MyPlugin: tampered_code()")

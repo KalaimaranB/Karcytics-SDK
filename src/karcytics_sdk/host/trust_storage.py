@@ -1,8 +1,8 @@
-"""Trust Cache Persistent Storage.
+"""A record of which plugins were verified, kept for the Hub and older SDKs.
 
-Implements a local database (currently JSON-based for simplicity, but
-designed for SQLite) to store the verified state of plugins. Enables
-sub-millisecond 'verified' status checks using file modification times.
+It is not evidence of trust: it compares file modification times, and anyone
+who can edit a file can also put its old time back. `TrustManager.verify_plugin`
+neither reads nor writes it; a full signature and hash check takes under 0.1 s.
 """
 
 import json
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class TrustCache:
-    """High-performance cache for cryptographically verified plugins."""
+    """Plugins recorded as verified, by folder name. Never a reason to skip verification."""
 
     def __init__(self, cache_file: Path | None = None):
         """Initialize the cache and load existing trust data."""
@@ -48,10 +48,9 @@ class TrustCache:
             logger.error(f"Failed to save trust cache: {e}")
 
     def is_trusted(self, plugin_path: Path) -> bool:
-        """Check if a plugin folder remains trusted based on its metadata.
+        """Whether the folder's name, place and newest modification time match its record.
 
-        A plugin is trusted if it exists in the cache and its modification
-        time (mtime) and folder name match the cached record.
+        True says nothing about its contents: use `TrustManager.verify_plugin` for that.
         """
         plugin_id = plugin_path.name
         if plugin_id not in self.data:

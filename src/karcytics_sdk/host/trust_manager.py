@@ -166,6 +166,7 @@ class TrustManager:
             return False
 
     def _get_cache(self):
+        """The verification record, for the Hub (`trust_module`). Verifying doesn't use it."""
         if self._cache is None:
             try:
                 from .trust_storage import TrustCache
@@ -176,20 +177,14 @@ class TrustManager:
         return self._cache
 
     def verify_plugin(self, plugin_path: Path) -> VerificationResult:
-        """Execute the full multi-layer verification for a plugin folder."""
-        debug_log_path = Path.home() / ".karcytics" / "trust_debug.log"
-        try:
-            with open(debug_log_path, "a") as log:
-                log.write(f"\nComparing {plugin_path.name}...\n")
-        except Exception:
-            pass
+        """Check a plugin folder's signatures and the hash of every file in it.
 
+        Always in full: an earlier result, or unchanged file times, prove nothing
+        about what is in the folder now. (The "verified_cache" level is from older
+        SDKs, which did skip the check; nothing returns it any more.)
+        """
+        logger.debug("Verifying plugin %s", plugin_path.name)
         try:
-            cache = self._get_cache()
-            if cache and cache.is_trusted(plugin_path):
-                cached_path = cache.data.get(plugin_path.name, {}).get("trust_path")
-                return VerificationResult(success=True, trust_level="verified_cache", trust_path=cached_path)
-
             # 1. Authenticity: Double-Signing & RBAC Checks
             auth_result = self._verify_signatures(plugin_path)
 
@@ -211,16 +206,8 @@ class TrustManager:
                 final_res = auth_result if not auth_result.success else integrity_result
                 final_res.calculated_hashes = hashes
 
-                try:
-                    with open(debug_log_path, "a") as log:
-                        log.write(f"Auth Failed: {final_res.error_message}\n")
-                except Exception:
-                    pass
-
+                logger.warning("Plugin %s is not trusted: %s", plugin_path.name, final_res.error_message)
                 return final_res
-
-            if cache:
-                cache.mark_as_trusted(plugin_path, trust_path=auth_result.trust_path)
 
             return VerificationResult(
                 success=True,
