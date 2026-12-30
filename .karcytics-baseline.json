@@ -162,11 +162,11 @@
       "KS360": 4
     },
     "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
-      "KS300": 1297,
-      "KS302:run": 504,
-      "KS342": 15,
+      "KS300": 1269,
+      "KS302:run": 117,
+      "KS342": 14,
       "KS343": 1,
-      "KS360": 25
+      "KS360": 20
     },
     "src/karcytics_sdk/plugin/update_check.py": {
       "KS360": 6
