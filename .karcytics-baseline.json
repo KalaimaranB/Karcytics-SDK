@@ -19,10 +19,6 @@
     "src/karcytics_sdk/cli/commands/migrate.py": {
       "KS302:migrate_plugin": 101
     },
-    "src/karcytics_sdk/cli/commands/scaffold.py": {
-      "KS302:bootstrap_plugin": 372,
-      "KS360": 1
-    },
     "src/karcytics_sdk/cli/commands/security.py": {
       "KS342": 1,
       "KS360": 1

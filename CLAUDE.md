@@ -8,13 +8,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 See `../Karcytics/ECOSYSTEM.md` for the full map of all 7 Karcytics repos and their relationships.
 
-> **README caveat:** the root `README.md`'s plugin example (`KarcyticsPlugin` interface + `manifest.json` with `entrypoint`) is stale — it predates the current contract and doesn't match the code. The real contract: a plugin subclasses `karcytics_sdk.plugin.base.PluginBase` (a `QWidget`), and its `pyproject.toml` declares `[tool.karcytics.plugin] entry_point = "module:function"` returning a `PluginBase` instance. See the Hub repo's `docs/internal/15_ModuleManager_and_PluginContract.md` and `16_PluginBase_and_SDK_Contract.md` for the verified, current version — trust those over this repo's own README/docs if they disagree.
+The plugin contract: a plugin subclasses `karcytics_sdk.plugin.base.PluginBase` (a `QWidget`), and its `pyproject.toml` declares `[tool.karcytics.plugin] entry_point = "module:function"` returning a `PluginBase` instance. See the README's example (checked by `tests/test_readme.py`) and the Hub repo's `docs/internal/15_ModuleManager_and_PluginContract.md` and `16_PluginBase_and_SDK_Contract.md` — trust those over this repo's other docs if they disagree.
 
 ## Commands
 
 ```bash
-uv run pytest tests/ -q                          # full suite (coverage gate: --cov-fail-under=20)
-uv run pytest tests/unit/plugin/test_x.py -q     # single test file
+uv run pytest tests/ -q                          # full suite (coverage gate: --cov-fail-under=80)
+uv run pytest tests/unit/plugin/test_x.py -q --no-cov   # single test file (the gate is for the full suite)
 uv run ruff check src tests --fix
 uv run ruff format src tests
 uv run mypy src

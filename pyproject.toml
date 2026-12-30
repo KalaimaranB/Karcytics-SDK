@@ -52,7 +52,7 @@ karcytics_sdk = ["py.typed", "plugin/*.qml"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-addopts = "-ra -q --tb=short --cov=src/karcytics_sdk --cov-report=term-missing --cov-report=html --cov-fail-under=20"
+addopts = "-ra -q --tb=short --cov=src/karcytics_sdk --cov-report=term-missing --cov-report=html --cov-fail-under=80"
 testpaths = ["tests"]
 pythonpath = ["src"]
 filterwarnings = [

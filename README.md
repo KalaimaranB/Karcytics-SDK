@@ -36,47 +36,91 @@ pip install -e .
 
 ## 📦 Creating a Custom Karcytics Plugin
 
-To build a valid plugin, implement the `KarcyticsPlugin` interface and declare your entrypoints.
+A plugin is a package with three parts: a manifest, a panel, and a script that runs the panel in its own process. `karcytics-sdk bootstrap <folder>` creates a starting point.
 
-### 1. `manifest.json`
-Every plugin must include a manifest file in its root directory:
-```json
-{
-  "id": "my_custom_plugin",
-  "name": "My Custom Plugin",
-  "version": "1.0.0",
-  "author": "Dr. Kalaimaran",
-  "description": "High-performance scientific analysis plugin.",
-  "category": "analysis",
-  "min_core_version": "1.0.0",
-  "entrypoint": "plugin:MyPluginClass"
-}
+### 1. `pyproject.toml`
+The manifest. `entry_point` names a `module:function` the Hub calls to get the plugin:
+```toml
+[project]
+name = "my-plugin"
+version = "1.0.0"
+description = "Counts things."
+requires-python = ">=3.11"
+
+[tool.karcytics.plugin]
+id = "my_plugin"
+display_name = "My Plugin"
+min_core_version = "2.0.0"
+entry_point = "karcytics_plugins.my_plugin:initialize"
+process_model = "isolated"
+requires = ["logger"]
+authors = [
+    { name = "Your Name", role = "Developer", permissions = ["sign_code"] },
+]
 ```
 
-### 2. `plugin.py`
+### 2. `src/karcytics_plugins/my_plugin/__init__.py`
+The panel is a `PluginBase`, which is a `QWidget`. `get_state` and `set_state` are what undo, redo and saved workflows use:
 ```python
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel
-from karcytics_sdk.core.interfaces import KarcyticsPlugin
-from karcytics_sdk.ui import PrimaryButton
+from dataclasses import dataclass
+
+from PySide6.QtWidgets import QLabel, QVBoxLayout
+
+from karcytics_sdk.plugin import PluginBase, PluginState
+from karcytics_sdk.plugin.components import PrimaryButton
+from karcytics_sdk.plugin.context import PluginContext
 
 
-class MyPluginClass(KarcyticsPlugin):
-    """A professional-grade Karcytics plugin."""
+@dataclass
+class MyState(PluginState):
+    count: int = 0
 
-    def initialize(self) -> None:
-        self.logger.info("Initializing custom plugin...")
 
-    def create_panel(self, parent=None) -> QWidget:
-        panel = QWidget(parent)
-        layout = QVBoxLayout(panel)
+class MyPanel(PluginBase):
+    def __init__(self, plugin_id: str = "my_plugin", parent=None) -> None:
+        super().__init__(plugin_id, parent=parent)
+        self._state = MyState()
+        self.label = QLabel()
+        button = PrimaryButton("Count")
+        button.clicked.connect(self.count_one)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(button)
+        self.set_state(self._state)
+        self.push_state()  # where undo goes back to
 
-        title = QLabel("Welcome to Custom Analysis Panel")
-        btn = PrimaryButton("Execute Step")
+    def count_one(self) -> None:
+        self.set_state(MyState(count=self._state.count + 1))
+        self.push_state("Count")  # one undo step
 
-        layout.addWidget(title)
-        layout.addWidget(btn)
-        return panel
+    def get_state(self) -> MyState:
+        return self._state
+
+    def set_state(self, state: MyState) -> None:
+        self._state = state
+        self.label.setText(f"Counted {state.count}")
+
+
+def initialize(context: PluginContext) -> MyPanel:
+    return MyPanel()
 ```
+
+### 3. `src/karcytics_plugins/my_plugin/ui_daemon.py`
+The Hub starts this file with the plugin's own `.venv`, so a plugin's libraries never meet the Hub's:
+```python
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # this plugin's src/
+
+from karcytics_plugins.my_plugin import MyPanel
+from karcytics_sdk.plugin import run_ui_daemon
+
+if __name__ == "__main__":
+    run_ui_daemon(MyPanel, window_title="My Plugin", plugin_id="my_plugin")
+```
+
+Import numpy and other native libraries at the top of this file, before `run_ui_daemon()`: later imports can hang on Windows. Long computations go in an `AnalysisBase` subclass, which knows nothing about Qt (see `docs/Architectural_Design.md`).
 
 ---
 
@@ -96,13 +140,13 @@ Karcytics implements a professional-grade **Chain of Trust** to protect laborato
 
 ### 1. Generate Your Cryptographic Identity
 ```bash
-karcytics-sdk setup-identity
+karcytics-sdk init-identity
 ```
 - Local Private Key: `~/.karcytics/dev_private_key.pem`
 - Developer Certificate: `~/.karcytics/dev_cert.bin`
 
 ### 2. Sign Your Plugin payload
-Calculates Merkle-hashes for all your files recursively, excludes development directories automatically, updates `manifest.json`, and writes `signature.bin`:
+Calculates Merkle-hashes for all your files recursively, excludes development directories automatically, and writes `security.json` and `signature.bin`:
 ```bash
 karcytics-sdk sign <path/to/plugin>
 ```
@@ -128,10 +172,10 @@ Since the SDK decouples all theme components from the desktop core using robust 
 ```python
 import sys
 from PySide6.QtWidgets import QApplication
-from karcytics_sdk.ui import PrimaryButton, WizardPanel
+from karcytics_sdk.plugin.components import PrimaryButton
 
 app = QApplication(sys.argv)
-widget = WizardPanel()  # Renders beautifully even without the main app!
+widget = PrimaryButton("Preview")  # Styled the same without the main app
 widget.show()
 sys.exit(app.exec())
 ```
