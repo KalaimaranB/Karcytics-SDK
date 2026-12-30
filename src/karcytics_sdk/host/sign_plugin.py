@@ -39,6 +39,8 @@ logger = logging.getLogger("karcytics-signer")
 MANDATORY_EXTENSIONS = {
     ".py",
     ".pyw",
+    ".pyc",
+    ".pyo",
     ".qml",
     ".json",
     ".yml",
@@ -155,7 +157,7 @@ class PluginSigner:
         self.public_key_path = self.dev_dir / "public.pub"
         self.delegation_path = self.dev_dir / "delegation.json"  # Your credentials from authority
 
-    def init_identity(self):
+    def init_identity(self) -> None:
         """Generates a new Ed25519 identity."""
         if self.private_key_path.exists():
             logger.info("Identity already exists. Delete ~/.karcytics/dev_keys/ to regenerate.")
@@ -195,7 +197,7 @@ class PluginSigner:
 
     def sign_plugin(  # noqa: C901, PLR0915 - every signing step in order, so a release is auditable top to bottom
         self, plugin_path: Path, released_at: str | None = None, *, walk: bool = False
-    ):
+    ) -> None:
         """Generates security.json with manifest binding hash and creates signature.bin.
 
         Stamps ``released_at`` into pyproject.toml first, so the signed manifest carries the
@@ -301,7 +303,7 @@ class PluginSigner:
 
     def project_sign_plugin(  # noqa: PLR0915 - verify, then co-sign, in one auditable sequence
         self, plugin_path: Path, project_private_key_pem: bytes, delegation_path: Path | None = None
-    ):
+    ) -> None:
         """Verifies developer signatures and file integrity, then co-signs security.json as the Project CI runner."""
         security_file = plugin_path / "security.json"
         signature_file = plugin_path / "signature.bin"
@@ -380,7 +382,9 @@ class PluginSigner:
 
         logger.info(f"Successfully applied Project signature to {security_data['plugin_id']}.")
 
-    def delegate_identity(self, subject_pub_file: Path, subject_name: str, authority_key_path: Path | None = None):
+    def delegate_identity(
+        self, subject_pub_file: Path, subject_name: str, authority_key_path: Path | None = None
+    ) -> None:
         """Signs another developer's public key using an Authority key."""
         if authority_key_path:
             with open(authority_key_path, "rb") as f:
@@ -505,7 +509,7 @@ class PluginSigner:
                 hasher.update(chunk)
         return hasher.hexdigest()
 
-    def print_registry_entry(self):
+    def print_registry_entry(self) -> None:
         """Prints the JSON block for the registry."""
         if not self.public_key_path.exists():
             logger.error("No identity found. Run 'init' first.")
@@ -520,7 +524,7 @@ class PluginSigner:
         print("---------------------------------------")
 
 
-def sign_plugin(plugin_path: Path, private_key_path: Path | None = None, cert_path: Path | None = None):
+def sign_plugin(plugin_path: Path, private_key_path: Path | None = None, cert_path: Path | None = None) -> None:
     """Wrapper to maintain legacy compatibility with V1 import signatures."""
     signer = PluginSigner()
     if private_key_path:
@@ -528,7 +532,7 @@ def sign_plugin(plugin_path: Path, private_key_path: Path | None = None, cert_pa
     signer.sign_plugin(plugin_path)
 
 
-def main():
+def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Karcytics Plugin Signer")

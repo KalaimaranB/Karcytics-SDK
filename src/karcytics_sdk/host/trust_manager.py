@@ -9,7 +9,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -47,14 +47,22 @@ class VerificationResult:
     calculated_hashes: dict | None = None
 
 
+# A Windows folder link, which `islink` doesn't count as one (Python 3.12 and later can tell).
+_is_junction: Callable[[str], bool] = getattr(os.path, "isjunction", lambda _path: False)
+
+
 class _CheckFailed(Exception):
     """One of the signature checks failed; the text is what the user is told."""
 
 
 # Never walked: development folders, full of files nobody signed.
-_PRUNED_FOLDERS = {".venv", "venv", ".git", "__pycache__", ".idea", ".vscode", ".pytest_cache", ".github"}
+_PRUNED_FOLDERS = {".venv", "venv", ".git", ".idea", ".vscode", ".pytest_cache", ".github"}
 # What may not hide in a folder that is excluded from signing.
 _SCRIPT_EXTENSIONS = (".py", ".pyw", ".qml", ".sh", ".exe", ".bat")
+# Compiled Python. Python writes it to __pycache__, where nobody can sign it: a plugin's process
+# never reads it from there (`worker_env.cache_env`). Anywhere else Python would import it.
+_BYTECODE_EXTENSIONS = (".pyc", ".pyo")
+_BYTECODE_FOLDER = "__pycache__"
 _ANCHOR_ISSUERS = ("Karcytics Core Authority", "Karcytics Project Runner")
 
 
@@ -96,6 +104,8 @@ class TrustManager:
     MANDATORY_EXTENSIONS = {
         ".py",
         ".pyw",
+        ".pyc",
+        ".pyo",
         ".qml",
         ".json",
         ".yml",
@@ -358,8 +368,14 @@ class TrustManager:
             found: dict[str, str] = {}
             problems: list[str] = []
             for rel_path in self._files_in(plugin_path):
+                if rel_path.endswith("/"):
+                    found[rel_path] = f"link to {os.path.realpath(plugin_path / rel_path)}"
+                    problems.append(f"Linked Folder: {rel_path} leads to files that can't be checked.")
+                    continue
                 if not ignored.isdisjoint(rel_path.split("/")):
-                    if rel_path.endswith(_SCRIPT_EXTENSIONS):  # stop at once: nothing else matters now
+                    if self._is_hidden_code(rel_path):  # stop at once: nothing else matters now
+                        # Recorded, so that trusting this state by hand is trusting this file too.
+                        found[rel_path] = self._hash_file(os.path.join(plugin_path, rel_path))
                         return VerificationResult(
                             success=False,
                             error_message=f"Unauthorized Executable in Excluded Directory: Found '{rel_path}' inside an ignored zone.",
@@ -381,8 +397,17 @@ class TrustManager:
             return VerificationResult(success=False, error_message=f"Integrity Check Error: {str(e)}")
 
     @staticmethod
+    def _is_hidden_code(rel_path: str) -> bool:
+        """Whether a file in a folder that isn't signed is code, other than Python's own cache."""
+        if rel_path.endswith(_BYTECODE_EXTENSIONS):
+            return _BYTECODE_FOLDER not in rel_path.split("/")[-2:-1]
+        return rel_path.endswith(_SCRIPT_EXTENSIONS)
+
+    @staticmethod
     def _files_in(plugin_path: Path) -> Iterator[str]:
         """Every file in the plugin outside development folders, as the ledger writes paths.
+
+        A folder that is a link ends in "/": its files are somewhere else, so they aren't listed.
 
         Ledger keys always use "/" (sign_plugin writes them that way). On
         Windows os.path.relpath returns backslashes, so convert before
@@ -390,6 +415,10 @@ class TrustManager:
         """
         for root, dirs, files in os.walk(plugin_path):
             dirs[:] = [d for d in dirs if d not in _PRUNED_FOLDERS]
+            for folder in dirs:
+                path = os.path.join(root, folder)
+                if os.path.islink(path) or _is_junction(path):
+                    yield os.path.relpath(path, plugin_path).replace(os.sep, "/") + "/"
             for file in files:
                 yield os.path.relpath(os.path.join(root, file), plugin_path).replace(os.sep, "/")
 

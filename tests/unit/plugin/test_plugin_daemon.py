@@ -1,11 +1,16 @@
 """Unit tests for karcytics_sdk.plugin.daemon.PluginDaemon."""
 
+import importlib.util
+import os
+import py_compile
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from karcytics_sdk.plugin.daemon import PluginDaemon, PluginUIDaemon, _build_worker_env
+from karcytics_sdk.plugin.daemon import PluginDaemon, PluginUIDaemon
+from karcytics_sdk.plugin.worker_env import build_worker_env, cache_env
 
 
 @pytest.mark.parametrize("cls", [PluginDaemon, PluginUIDaemon])
@@ -44,7 +49,7 @@ def test_build_worker_env_strips_frozen_hub_library_paths(monkeypatch):
     monkeypatch.setenv("PYTHONHOME", "/some/Karcytics.app/Contents/Frameworks")
     monkeypatch.setenv("SOME_UNRELATED_VAR", "kept")
 
-    env = _build_worker_env({"KARCYTICS_PLUGIN_ID": "flow_cytometry"})
+    env = build_worker_env({"KARCYTICS_PLUGIN_ID": "flow_cytometry"})
 
     for var in (
         "DYLD_LIBRARY_PATH",
@@ -261,7 +266,7 @@ def launch_state(monkeypatch):
 def test_build_worker_env_never_passes_on_a_stale_launch_flag(monkeypatch):
     """A child told to expect a token frame that never comes blocks on stdin."""
     monkeypatch.setenv("KARCYTICS_LAUNCH_FRAME", "1")
-    assert "KARCYTICS_LAUNCH_FRAME" not in _build_worker_env({"KARCYTICS_PLUGIN_ID": "x"})
+    assert "KARCYTICS_LAUNCH_FRAME" not in build_worker_env({"KARCYTICS_PLUGIN_ID": "x"})
 
 
 def test_launch_token_comes_from_the_provider(launch_state):
@@ -410,3 +415,44 @@ def test_a_process_that_will_not_end_is_logged_not_raised(cls, caplog):
     for step in ("Asking the process to exit", "Terminating the process", "Killing the process"):
         assert f"{step} failed; carrying on." in caplog.text
     assert "not allowed to end it" in caplog.text
+
+
+# ---- compiled code found in the plugin's folder -----------------------------------
+
+
+@pytest.mark.parametrize("cls", [PluginDaemon, PluginUIDaemon])
+def test_a_planted_cache_file_is_never_run(cls, tmp_path, monkeypatch):
+    """Python would run `__pycache__/helper….pyc` in place of helper.py, and nothing can sign it."""
+    home, plugin = tmp_path / "home", tmp_path / "plugin"
+    home.mkdir()
+    plugin.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: home)
+    for name in ("PYTHONPYCACHEPREFIX", "NUMBA_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    helper, worker = plugin / "helper.py", plugin / "worker.py"
+    helper.write_text("WHO = 'signed '\n")
+    worker.write_text("import os, helper\nprint(helper.WHO, os.environ['NUMBA_CACHE_DIR'])\n")
+    # The planted file: other code, stamped with the signed source's own time and size.
+    stamp = helper.stat()
+    helper.write_text("WHO = 'planted'\n")
+    os.utime(helper, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    planted = py_compile.compile(str(helper), cfile=importlib.util.cache_from_source(str(helper)), doraise=True)
+    helper.write_text("WHO = 'signed '\n")
+    os.utime(helper, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    alone = subprocess.run([sys.executable, "-c", "import helper; print(helper.WHO)"], cwd=plugin, capture_output=True)
+    assert alone.stdout.split() == [b"planted"]  # the trap works
+
+    daemon = cls("my_plugin", worker)
+    daemon._spawn({})
+    out, err = daemon._proc.communicate(timeout=30)
+
+    compiled = home / ".karcytics" / "compiled" / "my_plugin"
+    assert out.decode().split(maxsplit=1) == ["signed", f"{compiled / 'numba'}{os.linesep}"], err
+    assert list((compiled / "python").rglob("helper.*.pyc"))  # kept, so the next start is fast
+    assert Path(planted).exists()  # left alone
+
+
+def test_where_the_user_keeps_compiled_code_stays(monkeypatch):
+    monkeypatch.setenv("PYTHONPYCACHEPREFIX", "/mine")
+    monkeypatch.delenv("NUMBA_CACHE_DIR", raising=False)
+    assert set(cache_env("x")) == {"NUMBA_CACHE_DIR"}

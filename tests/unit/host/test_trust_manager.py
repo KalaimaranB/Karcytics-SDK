@@ -351,6 +351,53 @@ def test_the_first_problem_found_is_the_one_reported(plugin):
     assert result.calculated_hashes == {"main.py": hashlib.sha256(b"tampered").hexdigest()}
 
 
+@pytest.mark.parametrize("name", ["helper.pyc", "pkg/helper.pyo"])
+def test_compiled_python_beside_the_source_must_be_signed(plugin, name):
+    plugin.write(name, "planted")
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.error_message == f"Unauthorized File: {name} is not in the signed security hashes."
+
+
+def test_pythons_own_cache_is_allowed_but_not_a_script_in_it(plugin):
+    plugin.write("pkg/__pycache__/helper.cpython-312.pyc", "what python writes")
+    assert plugin.manager().verify_plugin(plugin.path).success
+
+    plugin.write("pkg/__pycache__/run.py", "print('hello')")
+    message = plugin.manager().verify_plugin(plugin.path).error_message
+    assert message.startswith("Unauthorized Executable in Excluded Directory: Found 'pkg/__pycache__/run.py'")
+
+
+def test_compiled_python_hidden_in_a_folder_that_is_not_signed(plugin):
+    plugin.write("cache/helper.pyc", "planted")
+    assert "Found 'cache/helper.pyc'" in plugin.manager().verify_plugin(plugin.path).error_message
+
+
+@pytest.mark.skipif(os.name == "nt", reason="making a link needs a privilege on Windows")
+@pytest.mark.parametrize("name", ["pkg/more", "cache"])
+def test_a_folder_that_is_a_link_is_refused(plugin, tmp_path, name):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "code.py").write_text("print('hello')")
+    (plugin.path / name).symlink_to(outside, target_is_directory=True)
+    result = plugin.manager().verify_plugin(plugin.path)
+    assert result.error_message == f"Linked Folder: {name}/ leads to files that can't be checked."
+
+    manager = plugin.manager()
+    manager.overrides.trust_current_state("my_plugin", result.calculated_hashes)
+    assert manager.verify_plugin(plugin.path).success
+    (plugin.path / name).unlink()
+    (plugin.path / name).symlink_to(tmp_path, target_is_directory=True)
+    assert not manager.verify_plugin(plugin.path).success
+
+
+@pytest.mark.skipif(os.name == "nt", reason="making a link needs a privilege on Windows")
+def test_a_plugin_folder_that_is_itself_a_link_passes(plugin, tmp_path):
+    linked = tmp_path / "plugins"
+    linked.mkdir()
+    (linked / "my_plugin").symlink_to(plugin.path, target_is_directory=True)
+    assert plugin.manager().verify_plugin(linked / "my_plugin").success
+
+
 # ---- the two together ------------------------------------------------------------
 
 
@@ -370,6 +417,14 @@ def test_a_state_the_user_trusted_passes_until_it_changes(plugin):
     assert result.success and result.trust_level == "verified_local"
 
     plugin.write("main.py", "another edit")
+    assert not manager.verify_plugin(plugin.path).success
+
+
+def test_a_script_added_to_a_trusted_state_ends_the_trust(plugin):
+    plugin.write("main.py", "my own edit")
+    manager = plugin.manager()
+    manager.overrides.trust_current_state("my_plugin", manager.verify_plugin(plugin.path).calculated_hashes)
+    plugin.write("zzz/cache/run.py", "print('hello')")  # often the last file looked at
     assert not manager.verify_plugin(plugin.path).success
 
 
