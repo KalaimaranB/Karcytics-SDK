@@ -1,8 +1,13 @@
 """academy-export reads courses statically: splices across files, variables, f-strings, run-time text."""
 
 import json
+import os
+import subprocess
+import sys
 import textwrap
+from pathlib import Path
 
+from karcytics_sdk.academy import export as export_module
 from karcytics_sdk.academy.export import PLACEHOLDER, export, main
 
 STEPS = textwrap.dedent("""
@@ -91,6 +96,19 @@ def test_courses_in_courses_order_and_tests_skipped(tmp_path):
     )
 
 
+def test_course_order_follows_a_spliced_list(tmp_path):
+    root = _repo(tmp_path)
+    f = root / "src" / "my_plugin" / "tutorials" / "courses.py"
+    f.write_text(
+        f.read_text(encoding="utf-8").replace(
+            "COURSES = (first, second)", "MAIN = (first,)\nCOURSES = (*MAIN, second)"
+        ),
+        encoding="utf-8",
+    )
+    d = export(root / "src", "my_plugin", repo_root=root)
+    assert [c["id"] for c in d["courses"]] == ["c1", "c2"]
+
+
 def test_steps_follow_splices_across_files(tmp_path):
     c = _run(tmp_path)["courses"][0]
     assert [s["id"] for s in c["steps"]] == ["a", "held", "x1", "x2", "x3", "v", "dyn"]
@@ -154,6 +172,28 @@ def test_cli_writes_json(tmp_path, capsys):
     d = json.loads(out.read_text(encoding="utf-8"))
     assert d["format"] == 1 and d["module"] == "my_plugin" and d["commit"] == "abc" and len(d["courses"]) == 2
     assert "2 courses, 8 steps" in capsys.readouterr().err
+
+
+def test_runs_as_a_file_with_nothing_installed(tmp_path):
+    """The plugins' "Academy export" workflows run export.py by path on a Python with no packages."""
+    root = _repo(tmp_path)
+    out = tmp_path / "academy.json"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+    # -S leaves out site-packages, so neither an installed SDK nor PySide6 can be found.
+    cmd = [sys.executable, "-S", str(Path(export_module.__file__)), str(root), "--module", "my_plugin"]
+    run = subprocess.run(
+        [*cmd, "--commit", "abc", "--out", str(out)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    d = json.loads(out.read_text(encoding="utf-8"))
+    assert d["module"] == "my_plugin" and d["commit"] == "abc" and len(d["courses"]) == 2
 
 
 def test_shipped_roadmaps_and_datasets_ride_along(tmp_path):

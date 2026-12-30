@@ -16,7 +16,8 @@ What it can't know statically is marked rather than guessed:
 * anything that isn't a step, a list of steps or a name for one is reported in ``warnings``.
 
 Run: ``python -m karcytics_sdk.academy.export <repo-or-src-dir> [--module ID] [--out FILE]``
-or ``karcytics-sdk academy-export``.
+or ``karcytics-sdk academy-export``. The plugins' "Academy export" workflows run this file directly
+from an SDK checkout (``python3 sdk/src/karcytics_sdk/academy/export.py ...``) with nothing installed.
 """
 
 from __future__ import annotations
@@ -32,8 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .datasets import DatasetError, read_datasets
-from .roadmaps import RoadmapError, read_manifest
+if not __package__:  # run as a file: Python then puts this folder on the path, not the one holding karcytics_sdk
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from karcytics_sdk.academy.datasets import DatasetError, read_datasets
+from karcytics_sdk.academy.roadmaps import RoadmapError, read_manifest
 
 FORMAT = 1
 
@@ -438,12 +442,25 @@ def _all_step_vars(ctx: Ctx) -> list[tuple[str, str]]:
 # ── courses ──────────────────────────────────────────────────────────────────
 
 
+def _course_names(ctx: Ctx, mod: Module, node: ast.expr | None, depth: int = 0) -> list[str]:
+    """The names in a list of courses, with any ``*OTHER_COURSES`` spliced in where it stands."""
+    if depth > MAX_SPLICE_DEPTH or not isinstance(node, (ast.List, ast.Tuple)):
+        return []
+    names: list[str] = []
+    for el in node.elts:
+        if isinstance(el, ast.Name):
+            names.append(el.id)
+        elif isinstance(el, ast.Starred) and isinstance(el.value, ast.Name):
+            if found := _lookup(ctx, mod, el.value.id):
+                names += _course_names(ctx, *found, depth + 1)
+    return names
+
+
 def _course_order(ctx: Ctx) -> list[str]:
     """Names in a module-level ``COURSES = (...)``, if there is one."""
     for mod in ctx.modules.values():
-        expr = mod.assigns.get("COURSES")
-        if isinstance(expr, (ast.List, ast.Tuple)):
-            return [e.id for e in expr.elts if isinstance(e, ast.Name)]
+        if names := _course_names(ctx, mod, mod.assigns.get("COURSES")):
+            return names
     return []
 
 
