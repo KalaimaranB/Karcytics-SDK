@@ -14,12 +14,11 @@ Design principles (SOLID):
   widget around to bind to a different global.
 """
 
-import math
 from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QRegion
+from PySide6.QtGui import QDesktopServices, QPainter
 from PySide6.QtWidgets import (
     QApplication,
     QGridLayout,
@@ -42,8 +41,11 @@ from .academy import (
 from .cyto_character import CytoWidget
 from .dialogs import ask_yes_no
 from .draggable import DraggableMixin
+from .overlay_placement import move_along, place
+from .overlay_spotlight import click_mask, paint_dim, region_of, repaint_opaque_widgets_under
 from .plugin_theme import Colors, theme_manager
 from .question_panel import QuestionPanel
+from .step_markup import to_rich_text
 from .tutorial_models import (
     BaseStep,
     BranchingStep,
@@ -251,14 +253,14 @@ class TutorialOverlay(QWidget):
 
         # Cyto and the bubble are dragged as a linked pair: moving either
         # one carries the other along by the same total offset, each
-        # measured from its own drag-start anchor (see `_move_by`).
+        # measured from its own drag-start anchor (see `move_along`).
         self._cyto_drag_anchor = QPoint()
         self._bubble_drag_anchor = QPoint()
         self.cyto.dragged_by.connect(
-            lambda total_delta: self._move_by(self.bubble_container, self._bubble_drag_anchor, total_delta)
+            lambda total_delta: move_along(self.bubble_container, self._bubble_drag_anchor, total_delta, self.size())
         )
         self.bubble_container.dragged_by.connect(
-            lambda total_delta: self._move_by(self.cyto, self._cyto_drag_anchor, total_delta)
+            lambda total_delta: move_along(self.cyto, self._cyto_drag_anchor, total_delta, self.size())
         )
         self.bubble_container.setObjectName("BubbleContainer")
         theme_manager.apply_style(
@@ -485,42 +487,14 @@ class TutorialOverlay(QWidget):
         format_text = getattr(self._academy_manager, "format_step_text", None)
         if callable(format_text):
             text = format_text(text)
-        import re
-
-        # Replace newlines with <br>
-        text = text.replace("\\n", "<br>")
-
-        # Replace --- with a styled horizontal rule
-        text = re.sub(r"---", f'<hr style="border: none; border-top: 1px solid {Colors.BORDER}; margin: 8px 0;">', text)
-
-        # Replace [label](url) with a real, clickable link — must run before
-        # the bold/italic passes below since a label could otherwise get
-        # partially consumed by them.
-        text, link_count = re.subn(
-            r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
-            f'<a href="\\2" style="color: {Colors.ACCENT_PRIMARY};">\\1</a>',
-            text,
-        )
+        html, has_link = to_rich_text(text)
         # Only steps whose text actually contains a link pay the
         # drag-over-text tradeoff described where text_label is constructed;
         # every other step keeps NoTextInteraction as before.
         self.text_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.LinksAccessibleByMouse if link_count else Qt.TextInteractionFlag.NoTextInteraction
+            Qt.TextInteractionFlag.LinksAccessibleByMouse if has_link else Qt.TextInteractionFlag.NoTextInteraction
         )
-
-        # Replace **text** with highlighted accent color
-        text = re.sub(r"\*\*(.*?)\*\*", f'<b style="color: {Colors.ACCENT_PRIMARY};">\\1</b>', text)
-        # Replace *text* or _text_ with italic
-        text = re.sub(r"\*(.*?)\*", r"<i>\1</i>", text)
-        text = re.sub(r"_(.*?)_", r"<i>\1</i>", text)
-        # Replace `text` with inline code style
-        text = re.sub(
-            r"`(.*?)`",
-            f'<code style="color: {Colors.FG_PRIMARY}; background-color: {Colors.BG_MEDIUM}; padding: 2px 4px; border-radius: 3px;">\\1</code>',
-            text,
-        )
-
-        self.text_label.setText(text)
+        self.text_label.setText(html)
 
     def _prompt_close(self) -> None:
         """Prompts the user before emitting skip_requested."""
@@ -623,6 +597,24 @@ class TutorialOverlay(QWidget):
         label.show()
         label.raise_()
         QTimer.singleShot(duration_ms, label.deleteLater)
+
+    def update_text(self, text: str) -> None:
+        """Show a step text that changed while the step is on screen, and fit the bubble to it."""
+        self._update_text_rendering(text)
+        self._refit()
+
+    def forget_user_position(self) -> None:
+        """Place Cyto and the bubble automatically again, even if the learner dragged them on the last step."""
+        self._user_positioned = False
+
+    def _refit(self) -> None:
+        """Fit the bubble to its content, then place it, then mask around it: each needs the one before."""
+        if not self._is_alive():
+            return
+        self._force_resize()
+        if not self._user_positioned:
+            self._reposition_cyto_and_bubble(self.target_rects)
+        self._update_mask()
 
     def set_dark_mode(self, enabled: bool) -> None:
         """Forces the overlay into a pure dark screen (no cyto, no bubble, no holes)."""
@@ -776,16 +768,7 @@ class TutorialOverlay(QWidget):
         # window-shape change) doing nothing new, on every single step
         # transition.
         if self.dynamic_content.count() > 0:
-
-            def _settle() -> None:
-                if not self._is_alive():
-                    return
-                self._force_resize()
-                if not self._user_positioned:
-                    self._reposition_cyto_and_bubble(getattr(self, "target_rects", []))
-                self._update_mask()
-
-            QTimer.singleShot(0, _settle)
+            QTimer.singleShot(0, self._refit)
 
         hide_after = getattr(step, "hide_bubble_after_ms", None)
         if hide_after is not None:
@@ -880,7 +863,7 @@ class TutorialOverlay(QWidget):
         """Cyto or the bubble started being dragged — stop overriding its position."""
         self._user_positioned = True
         # Snapshot BOTH widgets' pre-drag positions, whichever one is about
-        # to be dragged — `_move_by` recomputes the follower's position from
+        # to be dragged — `move_along` recomputes the follower's position from
         # this anchor plus the dragged widget's total offset on every move,
         # instead of accumulating clamped deltas frame over frame (which
         # could permanently drift the pair's fixed relative offset apart
@@ -893,26 +876,6 @@ class TutorialOverlay(QWidget):
     def _on_user_drag_finished(self) -> None:
         """Refresh the click-through mask to match the widget's dropped position."""
         self._update_mask()
-
-    def _move_by(self, widget: QWidget, anchor: QPoint, total_delta: QPoint) -> None:
-        """Moves `widget` to `anchor + total_delta`, clamped to the overlay bounds.
-
-        Used to carry Cyto/the bubble along when the OTHER one of the pair
-        is dragged, so they move together as a rigid unit. `anchor` is
-        `widget`'s OWN position from when the drag started (see
-        `_on_user_drag_started`) and `total_delta` is the total offset the
-        actively-dragged widget has moved since then (see
-        `DraggableMixin._handle_drag_move`) — recomputing from these two
-        every time, rather than adding this frame's delta onto wherever
-        `widget` last ended up, means a clamp on one widget near an edge
-        can never permanently desync it from the other: as soon as the drag
-        moves back into an unclamped region, both widgets are exactly back
-        in their original relative positions.
-        """
-        new_pos = anchor + total_delta
-        new_pos.setX(min(max(0, new_pos.x()), max(0, self.width() - widget.width())))
-        new_pos.setY(min(max(0, new_pos.y()), max(0, self.height() - widget.height())))
-        widget.move(new_pos)
 
     def set_targets(self, rects: list[QRect]) -> None:
         """Sets spotlight rectangles (in overlay-local coordinates)."""
@@ -933,131 +896,25 @@ class TutorialOverlay(QWidget):
     def _reposition_cyto_and_bubble(self, rects: list[QRect]) -> None:
         """Move Cyto and bubble so they don't overlap spotlight holes.
 
-        In ``compact_mode`` (hub launcher) Cyto is hidden and the bubble is
-        centred in the overlay — no complex geometry needed.
+        In ``compact_mode`` (hub launcher), or without targets, the two are
+        centred in the overlay side by side. See `overlay_placement.py`.
         """
         if self._compact_mode or not rects:
-            # ── Centered layout: Cyto and bubble as a side-by-side pair ────────
             self._show_cyto()
             self.bubble_container.show()
             self._force_resize()
-            bubble_w = self.bubble_container.sizeHint().width()
-            bubble_h = self.bubble_container.sizeHint().height()
+            rects = []
 
-            if not self._cyto_enabled():
-                # No character to pair with — the bubble is centred alone.
-                self.bubble_container.move(
-                    max(10, (self.width() - bubble_w) // 2), max(10, (self.height() - bubble_h) // 2)
-                )
-                self.bubble_container.raise_()
-                return
-
-            # Cyto's visual right edge is roughly cx + 240.
-            # We place the bubble at cx + 240 so they sit side-by-side.
-            total_w = 240 + bubble_w
-
-            # Centre the pair horizontally
-            start_x = max(10, (self.width() - total_w) // 2)
-            cx = start_x
-            bx = start_x + 240
-
-            cyto_h = 400
-            pair_h = max(cyto_h, bubble_h)
-
-            # Centre vertically
-            start_y = max(10, (self.height() - pair_h) // 2)
-            cy = start_y + (pair_h - cyto_h) // 2
-            by = start_y + (pair_h - bubble_h) // 2 + 30  # shift bubble slightly down for balance
-
-            self.cyto.move(cx, cy)
-            self.cyto.point_at(10)  # Point towards bubble
-
-            self.bubble_container.move(bx, by)
-
-            self.cyto.raise_()
+        with_cyto = self._cyto_enabled()
+        placement = place(self.size(), self.bubble_container.sizeHint(), rects, with_cyto=with_cyto)
+        if placement.cyto is not None:
+            self.cyto.point_at(placement.cyto_angle)
+            self.cyto.move(placement.cyto)
+        self.bubble_container.move(placement.bubble)
+        if not rects:
+            if with_cyto:
+                self.cyto.raise_()
             self.bubble_container.raise_()
-            return
-
-        primary = rects[0]
-
-        # Compute the union bounding box of ALL targets to ensure Cyto avoids all of them
-        union_rect = rects[0]
-        for r in rects[1:]:
-            union_rect = union_rect.united(r)
-
-        cyto_x = union_rect.x() + union_rect.width() + 40
-        cyto_y = max(20, primary.y() - 120)
-
-        # If not enough room on the right, try the left
-        if cyto_x + 320 > self.width():
-            cyto_x = union_rect.x() - 350
-            # If not enough room on the left either, put Cyto above or below the entire block
-            if cyto_x < 20:
-                cyto_x = max(20, union_rect.x() + (union_rect.width() // 2) - 150)
-                if union_rect.y() + union_rect.height() + 400 < self.height():
-                    cyto_y = union_rect.y() + union_rect.height() + 40
-                else:
-                    cyto_y = max(20, union_rect.y() - 400)
-
-        # If any target is massive (like the plot canvas), move Cyto to the left sidebar
-        if any(r.width() > self.width() * 0.5 for r in rects):
-            cyto_x = 20
-            cyto_y = max(20, self.height() - 400)
-
-        # Point Cyto's arm at target centre
-        target_cx = primary.center().x()
-        target_cy = primary.center().y()
-        arm_x = cyto_x + 150 + 25
-        arm_y = cyto_y + 250 + 10
-        dx = target_cx - arm_x
-        dy = target_cy - arm_y
-        dist = math.hypot(dx, dy)
-        target_angle = math.degrees(math.atan2(dy, dx))
-        if dist > 47:
-            angle = target_angle + math.degrees(math.acos(min(1.0, 47 / dist)))
-        else:
-            angle = target_angle + 90
-        self.cyto.point_at(angle)
-
-        self.cyto.move(int(cyto_x), int(cyto_y))
-
-        # Bubble sits below Cyto by default
-        bubble_x = cyto_x
-        bubble_y = cyto_y + 370
-        bubble_w = self.bubble_container.sizeHint().width()
-        bubble_h = self.bubble_container.sizeHint().height()
-        show_cyto = self._cyto_enabled()
-        if not show_cyto:
-            # With the character off, the bubble takes Cyto's spot beside
-            # the target (Cyto's face sits ~120px below his widget's top)
-            # rather than hanging a whole character's height below it.
-            bubble_y = cyto_y + 120
-
-        # Clamp to screen
-        if bubble_x + bubble_w > self.width():
-            bubble_x = self.width() - bubble_w - 20
-        if bubble_y + bubble_h > self.height() and not show_cyto:
-            bubble_y = max(10, self.height() - bubble_h - 20)
-        elif bubble_y + bubble_h > self.height():
-            # If placing below Cyto pushes it off-screen, place it above Cyto's visible face.
-            # Cyto's face is around y=150. We want the bottom of the bubble (bubble_y + bubble_h)
-            # to be above y=150, leaving a small gap.
-            bubble_y = max(10, cyto_y + 130 - bubble_h)
-
-        # Keep bubble out of spotlight holes (unless hole is huge)
-        bubble_rect = QRect(int(bubble_x), int(bubble_y), bubble_w, bubble_h)
-        for r in rects:
-            if r.width() > self.width() * 0.6 or r.height() > self.height() * 0.6:
-                continue  # Ignore massive holes like FlowCanvas
-            if bubble_rect.intersects(r):
-                if r.x() > self.width() / 2:
-                    bubble_x = min(bubble_x, r.x() - bubble_w - 20)
-                else:
-                    bubble_x = max(bubble_x, r.right() + 20)
-
-        bubble_x = max(10, min(bubble_x, self.width() - bubble_w - 10))
-
-        self.bubble_container.move(int(bubble_x), int(bubble_y))
 
     # ── Input Events ──────────────────────────────────────────────────────────
 
@@ -1092,53 +949,15 @@ class TutorialOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        dim = QColor(0, 0, 0, 160)
-
-        if self._is_reviewing:
-            # Read-only review: always fully dimmed, never spotlight holes —
-            # target_rects is kept empty while reviewing anyway (see
-            # _render_review_step), but a live step's own allow_interaction
-            # must never leak through here either.
-            painter.fillRect(self.rect(), dim)
-            painter.end()
-            return
-
-        allow = getattr(self.current_step, "allow_interaction", False)
-
-        if self.target_rects:
-            # Paint dim as a set of rects that surrounds the holes — never paint OVER holes.
-            # This avoids CompositionMode_Clear which produces a white fill on non-translucent widgets.
-            full = self.rect()
-            holes = QRegion()
-            for r in self.target_rects:
-                holes = holes.united(QRegion(r))
-
-            # Clip the painter to everything EXCEPT the holes, then fill
-            dim_region = QRegion(full).subtracted(holes)
-            painter.setClipRegion(dim_region)
-            painter.fillRect(full, dim)
-            painter.setClipping(False)
-
-            # Cyan glow border around each hole
-            glow_pen = QPen(QColor(88, 166, 255, 90))
-            glow_pen.setWidth(8)
-            painter.setPen(glow_pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            for r in self.target_rects:
-                painter.drawRoundedRect(r.adjusted(-4, -4, 4, 4), 8, 8)
-
-            solid_pen = QPen(QColor(Colors.ACCENT_PRIMARY))
-            solid_pen.setWidth(2)
-            painter.setPen(solid_pen)
-            for r in self.target_rects:
-                painter.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 5, 5)
-
-        elif not allow:
-            # No targets and not interactive — full dim
-            painter.fillRect(self.rect(), dim)
-
-        # else: allow_interaction with no targets — no dimming (pass-through mode)
-
+        # Read-only review: always fully dimmed, never spotlight holes —
+        # target_rects is kept empty while reviewing anyway (see
+        # _render_review_step), but a live step's own allow_interaction
+        # must never leak through here either.
+        holes = [] if self._is_reviewing else self.target_rects
+        passes_through = not self._is_reviewing and getattr(self.current_step, "allow_interaction", False)
+        # allow_interaction with no targets — no dimming (pass-through mode)
+        if holes or not passes_through:
+            paint_dim(painter, self.rect(), holes)
         painter.end()
 
     def resizeEvent(self, event) -> None:
@@ -1191,42 +1010,11 @@ class TutorialOverlay(QWidget):
             # this without paying for a full-panel repaint on every step.
             parent = self.parentWidget()
             if parent is not None:
-                dirty = QRegion()
-                for r in old_rects:
-                    dirty = dirty.united(QRegion(r))
-                for r in self.target_rects:
-                    dirty = dirty.united(QRegion(r))
+                dirty = region_of([*old_rects, *self.target_rects])
                 if not dirty.isEmpty():
                     parent.repaint(dirty)
-                    self._update_opaque_widgets_under(parent, dirty)
+                    repaint_opaque_widgets_under(self, dirty)
             self._last_painted_target_rects = list(self.target_rects)
-
-    def _update_opaque_widgets_under(self, parent: QWidget, region: QRegion) -> None:
-        """Asks opaque widgets under `region` to repaint themselves.
-
-        parent.repaint(region) above repaints the parent, but Qt does not
-        repaint an opaque child (WA_OpaquePaintEvent — every matplotlib
-        canvas) sitting in that region: its pixels are left as they were,
-        i.e. still showing this overlay's dim from the previous step. Inside
-        a new spotlight hole that leaves the target mostly dimmed, fresh
-        only where Cyto/the bubble moved away from (reported live on a
-        histogram FlowCanvas; steps with a canvas guide shape didn't show it
-        because drawing the guide redraws the canvas anyway). The widget's
-        own update() does repaint it.
-        """
-        for widget in parent.findChildren(QWidget):
-            if (
-                widget is self
-                or self.isAncestorOf(widget)
-                or widget.isWindow()
-                or not widget.isVisible()
-                or not widget.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-            ):
-                continue
-            top_left = widget.mapTo(parent, QPoint(0, 0))
-            local = region.intersected(QRect(top_left, widget.size())).translated(-top_left)
-            if not local.isEmpty():
-                widget.update(local)
 
     def _update_mask_impl(self) -> None:
         if self._is_reviewing:
@@ -1239,36 +1027,8 @@ class TutorialOverlay(QWidget):
         if isinstance(self.current_step, (InteractionStep, ForcedInteractionStep)):
             allow = True
 
-        if self.target_rects and allow:
-            # Mask = whole overlay MINUS the spotlight holes (holes are click-through)
-            full = QRegion(self.rect())
-            holes = QRegion()
-            for r in self.target_rects:
-                holes = holes.united(QRegion(r))
-
-            mask = full.subtracted(holes)
-
-            # Re-add Cyto and Bubble so they aren't erased by the holes —
-            # unless a hide_bubble_after_ms step has hidden them, in which
-            # case reserving that space would leave a dead click zone with
-            # nothing visibly there to explain it.
-            if self.cyto.isVisible():
-                mask = mask.united(QRegion(self.cyto.geometry()))
-            if self.bubble_container.isVisible():
-                mask = mask.united(QRegion(self.bubble_container.geometry()))
-
-            self.setMask(mask)
-
-        elif allow:
-            # No specific targets but interaction is allowed — only the bubble
-            # and Cyto block clicks; everything else is pass-through.
-            mask = QRegion()
-            if self.cyto.isVisible():
-                mask = mask.united(QRegion(self.cyto.geometry()))
-            if self.bubble_container.isVisible():
-                mask = mask.united(QRegion(self.bubble_container.geometry()))
-            self.setMask(mask)
-
+        if allow:
+            self.setMask(click_mask(self.rect(), self.target_rects, (self.cyto, self.bubble_container)))
         else:
             # Full lock — no clicks through at all
             self.clearMask()
@@ -1343,16 +1103,8 @@ class TutorialOverlay(QWidget):
         only settles after its pending LayoutRequest, and fitting to the stale
         size hint squeezes the choices and clips the explanation's last lines.
         """
-        self._refit_for_question()
-        QTimer.singleShot(0, self._refit_for_question)
-
-    def _refit_for_question(self) -> None:
-        if not self._is_alive():
-            return
-        self._force_resize()
-        if not self._user_positioned:
-            self._reposition_cyto_and_bubble(getattr(self, "target_rects", []))
-        self._update_mask()
+        self._refit()
+        QTimer.singleShot(0, self._refit)
 
     def _render_branching_options(self, options: dict) -> None:
         """Render branching-option buttons that advance to their selected tutorial steps.

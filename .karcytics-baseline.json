@@ -77,8 +77,8 @@
       "KS301:AcademyManager": 44
     },
     "src/karcytics_sdk/plugin/academy_driver.py": {
-      "KS300": 792,
-      "KS342": 11,
+      "KS300": 778,
+      "KS342": 5,
       "KS360": 1
     },
     "src/karcytics_sdk/plugin/academy_window.py": {
@@ -152,14 +152,13 @@
       "KS360": 1
     },
     "src/karcytics_sdk/plugin/tutorial_overlay.py": {
-      "KS300": 1617,
+      "KS300": 1369,
       "KS301:TutorialOverlay": 54,
       "KS302:TutorialOverlay._build_bubble": 218,
-      "KS302:TutorialOverlay._reposition_cyto_and_bubble": 128,
-      "KS302:TutorialOverlay.render_step": 147,
+      "KS302:TutorialOverlay.render_step": 138,
       "KS342": 1,
-      "KS343": 15,
-      "KS360": 4
+      "KS343": 13,
+      "KS360": 3
     },
     "src/karcytics_sdk/plugin/ui_daemon_runtime.py": {
       "KS300": 1269,

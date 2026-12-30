@@ -112,7 +112,7 @@ class AcademyStepDriver(QObject):
         if is_new_step:
             # Reset before _update_targets() below, not after — see that
             # call's own comment for why the ordering here matters.
-            self._overlay._user_positioned = False
+            self._overlay.forget_user_position()
 
         # Resolved once per tick, before render_step() (if this is a step
         # change) rather than after: render_step() unconditionally ends
@@ -230,21 +230,7 @@ class AcademyStepDriver(QObject):
         # from `step.text`.
         if step.text != self._last_rendered_text:
             self._last_rendered_text = step.text
-            self._overlay._update_text_rendering(step.text)
-            # _update_text_rendering() only swaps the label's HTML — it
-            # doesn't resize the bubble to fit it. render_step() (a real
-            # step change) always follows its own text update with
-            # _force_resize()/_update_mask(), but this in-place edit runs
-            # instead of render_step(), so without the same follow-up here
-            # the bubble stays sized for whatever shorter placeholder text
-            # (e.g. "Scanning your run's real numbers...") it started with —
-            # reported live as the real, dynamically-computed text (e.g.
-            # naming the actual winning cluster ID) getting cut off mid
-            # sentence once a validator rewrites its own step's text.
-            self._overlay._force_resize()
-            if not self._overlay._user_positioned:
-                self._overlay._reposition_cyto_and_bubble(getattr(self._overlay, "target_rects", []))
-            self._overlay._update_mask()
+            self._overlay.update_text(step.text)
         self._verification_wait += 1
         if self._verification_wait > _VALIDATION_POLL_TICKS:
             self._verification_wait = 0

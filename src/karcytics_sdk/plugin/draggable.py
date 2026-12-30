@@ -15,7 +15,7 @@ total (post-clamp) pixel offset from where THIS widget's drag started, not
 just the latest frame's incremental movement — recomputed fresh from the
 drag-start anchor on every mouse-move rather than accumulated frame over
 frame. The overlay applies that same total offset on top of the OTHER
-widget's own drag-start anchor (see `TutorialOverlay._move_by`), so the two
+widget's own drag-start anchor (see `overlay_placement.move_along`), so the two
 stay perfectly rigidly linked: if a clamp near an overlay edge shortens the
 offset applied to one of them for a moment, the other is capped by the exact
 same amount rather than drifting out of sync permanently once the drag
