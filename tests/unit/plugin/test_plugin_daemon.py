@@ -363,3 +363,50 @@ def test_daemon_sends_no_frame_when_there_is_no_token(launch_state, token_readin
         assert daemon.call("token", {}) == {"status": "ok", "token": None}
     finally:
         PluginDaemon.stop_instance(plugin_id)
+
+
+@pytest.mark.parametrize(
+    ("cls", "relative", "missing"),
+    [
+        (PluginDaemon, "src/karcytics_plugins/my_plugin/analysis/daemon_worker.py", "daemon worker script"),
+        (PluginUIDaemon, "src/karcytics_plugins/my_plugin/ui_daemon.py", "UI daemon script"),
+    ],
+)
+def test_the_script_is_found_in_the_installed_plugin(cls, relative, missing, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    daemon = cls("my_plugin")
+    with pytest.raises(FileNotFoundError, match=f"Could not locate {missing} for plugin 'my_plugin'"):
+        daemon._resolve_daemon_script()
+
+    script = tmp_path / ".karcytics" / "plugins" / "my_plugin" / relative
+    script.parent.mkdir(parents=True)
+    script.write_text("")
+    assert daemon._resolve_daemon_script() == script
+
+    given = tmp_path / "given.py"
+    given.write_text("")
+    assert cls("my_plugin", given)._resolve_daemon_script() == given
+
+
+@pytest.mark.parametrize("cls", [PluginDaemon, PluginUIDaemon])
+def test_a_process_that_will_not_end_is_logged_not_raised(cls, caplog):
+    class Stubborn:
+        stdin = None
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            raise PermissionError("not allowed to end it")
+
+        kill = terminate
+
+    daemon = cls("stubborn")
+    daemon._proc = Stubborn()
+    with caplog.at_level("DEBUG", logger="karcytics_sdk.plugin.daemon"):
+        daemon.shutdown()
+
+    assert daemon._proc is None
+    for step in ("Asking the process to exit", "Terminating the process", "Killing the process"):
+        assert f"{step} failed; carrying on." in caplog.text
+    assert "not allowed to end it" in caplog.text

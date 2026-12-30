@@ -6,6 +6,7 @@ processes running in plugin virtual environments.
 
 from __future__ import annotations
 
+import importlib.util
 import itertools
 import json
 import os
@@ -200,11 +201,18 @@ def _alive(proc: subprocess.Popen | None) -> bool:
     return proc is not None and proc.poll() is None
 
 
-class PluginDaemon(QObject):
-    """Manages a long-lived worker process for a plugin via length-prefixed msgpack IPC."""
+class _PluginProcess(QObject):
+    """What both kinds of plugin process share: finding, starting, feeding and ending it.
 
-    _instances: ClassVar[dict[str, PluginDaemon]] = {}
-    _registry_lock: ClassVar[threading.Lock] = threading.Lock()
+    Frames are length-prefixed msgpack (4-byte big-endian length, then the
+    payload). How replies are read back is up to each subclass.
+    """
+
+    # Where the script is, inside the plugin's folder ({id}: the plugin's id), first match wins.
+    _SCRIPT_PATHS: ClassVar[tuple[str, ...]]
+    _SCRIPT_MODULE: ClassVar[str]  # the same script as a module of karcytics_plugins.<id>
+    _SCRIPT_LABEL: ClassVar[str]
+    _THREAD_PREFIX: ClassVar[str]
 
     def __init__(
         self,
@@ -217,6 +225,173 @@ class PluginDaemon(QObject):
         self.daemon_script_path = Path(daemon_script_path) if daemon_script_path else None
         self._logger = get_logger(__name__, plugin_id)
         self._proc: subprocess.Popen | None = None
+        # Captured by _stderr_reader_loop, not read directly off self._proc
+        # .stderr — see there for why.
+        self._stderr_tail: deque[str] = deque(maxlen=200)
+        self._stderr_thread: threading.Thread | None = None
+
+    def _log_ignored(self, doing: str) -> None:
+        """Record an exception that changes nothing: the process is going away or already gone."""
+        self._logger.debug("%s failed; carrying on.", doing, exc_info=True, extra={"log_event": "ignored_failure"})
+
+    def _resolve_plugin_python_executable(self) -> Path:
+        """The plugin's own .venv interpreter (see `_plugin_python`)."""
+        return _plugin_python(self.plugin_id)
+
+    def _resolve_daemon_script(self) -> Path:
+        """The script to run: the path given, the installed plugin's own, or the importable module's."""
+        if self.daemon_script_path and self.daemon_script_path.exists():
+            return self.daemon_script_path
+
+        plugin_dir = Path.home() / ".karcytics" / "plugins" / self.plugin_id
+        for relative in self._SCRIPT_PATHS:
+            candidate = plugin_dir / relative.format(id=self.plugin_id)
+            if candidate.exists():
+                return candidate
+
+        module = f"karcytics_plugins.{self.plugin_id}.{self._SCRIPT_MODULE}"
+        try:
+            spec = importlib.util.find_spec(module)
+            if spec and spec.origin:
+                return Path(spec.origin)
+        except Exception:
+            self._log_ignored(f"Looking for {module}")
+
+        raise FileNotFoundError(f"Could not locate {self._SCRIPT_LABEL} script for plugin '{self.plugin_id}'.")
+
+    def is_running(self) -> bool:
+        """Whether the worker process is up now. Never starts it."""
+        return _alive(self._proc)
+
+    def has_exited(self) -> bool:
+        """Whether the worker process was started and has ended by itself."""
+        return self._proc is not None and self._proc.poll() is not None
+
+    def _spawn(self, extra_env: dict[str, str]) -> float:
+        """Start the process, sending the launch token first if it is to have one. Returns when it started."""
+        python_exe = self._resolve_plugin_python_executable()
+        daemon_script = self._resolve_daemon_script()
+
+        self._logger.info(
+            "Starting %s process using python=%s script=%s",
+            type(self).__name__,
+            python_exe,
+            daemon_script,
+            extra={"log_event": "process_start"},
+        )
+
+        sp_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+        env = _build_worker_env(extra_env)
+        token = _launch_token_for(self.plugin_id)
+        if token:
+            env[LAUNCH_FRAME_ENV] = "1"
+
+        start_time = time.monotonic()
+        self._proc = subprocess.Popen(
+            [str(python_exe), str(daemon_script)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            **sp_kwargs,
+        )
+        if token:
+            _send_launch_frame(self._proc, token, self._logger)
+        return start_time
+
+    def _log_ready(self, start_time: float) -> None:
+        self._logger.info(
+            "%s successfully started and ready.",
+            type(self).__name__,
+            extra={
+                "log_event": "process_ready",
+                "duration_ms": round((time.monotonic() - start_time) * 1000, 2),
+            },
+        )
+
+    def _watch_stderr(self) -> None:
+        self._stderr_tail.clear()
+        self._stderr_thread = threading.Thread(
+            target=self._stderr_reader_loop, name=f"{self._THREAD_PREFIX}-stderr-{self.plugin_id}", daemon=True
+        )
+        self._stderr_thread.start()
+
+    def _stderr_text(self) -> str:
+        """What the process has written to stderr lately, for the report of a failed start."""
+        if self._stderr_thread is not None and self._proc is not None and self._proc.poll() is not None:
+            self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
+        return "\n".join(self._stderr_tail)
+
+    def _stderr_reader_loop(self) -> None:
+        """Continuously drain the worker's stderr for as long as the process lives.
+
+        `stderr=subprocess.PIPE` gives the OS pipe a fixed buffer (64KB on
+        macOS); nothing else reads it during normal operation. A process that
+        writes enough to stderr while running (verbose third-party logging,
+        repeated warnings from a long computation or render, ...) fills that
+        buffer and then blocks on its own next `write()` call — including from
+        its main thread, which looks like a hang with no obvious cause and, for
+        a window process, freezes the whole window (a native "beachball").
+        Tucking each line into `_stderr_tail` instead of discarding it also
+        means a failed start has something real to report.
+        """
+        proc = self._proc
+        if not proc or not proc.stderr:
+            return
+        for line in iter(proc.stderr.readline, b""):
+            text = line.decode("utf-8", errors="replace").rstrip("\n")
+            if text:
+                self._stderr_tail.append(text)
+                self._logger.debug(text, extra={"log_event": "worker_stderr"})
+
+    def _send_frame(self, data: dict[str, Any]) -> None:
+        """Write a length-prefixed msgpack frame to the process's stdin."""
+        if not self._proc or not self._proc.stdin:
+            raise RuntimeError("Subprocess is not running.")
+        payload = msgpack.packb(data, use_bin_type=True)
+        length_header = struct.pack(">I", len(payload))
+        self._proc.stdin.write(length_header + payload)
+        self._proc.stdin.flush()
+
+    def _end_process(self) -> None:
+        """Terminate the process, or kill it if it doesn't go within two seconds."""
+        if not self._proc:
+            return
+        try:
+            if self._proc.poll() is None:
+                self._proc.terminate()
+                self._proc.wait(timeout=2.0)
+        except Exception:
+            self._log_ignored("Terminating the process")
+            try:
+                self._proc.kill()
+            except Exception:
+                self._log_ignored("Killing the process")
+        finally:
+            self._proc = None
+
+
+class PluginDaemon(_PluginProcess):
+    """Manages a long-lived worker process for a plugin via length-prefixed msgpack IPC."""
+
+    _SCRIPT_PATHS = ("src/karcytics_plugins/{id}/analysis/daemon_worker.py",)
+    _SCRIPT_MODULE = "analysis.daemon_worker"
+    _SCRIPT_LABEL = "daemon worker"
+    _THREAD_PREFIX = "plugin-daemon"
+
+    _instances: ClassVar[dict[str, PluginDaemon]] = {}
+    _registry_lock: ClassVar[threading.Lock] = threading.Lock()
+
+    def __init__(
+        self,
+        plugin_id: str,
+        daemon_script_path: Path | str | None = None,
+        parent: QObject | None = None,
+    ):
+        super().__init__(plugin_id, daemon_script_path, parent)
         self._call_lock = threading.Lock()
         self._retry_count = 0
         self._max_retries = 3
@@ -226,10 +401,6 @@ class PluginDaemon(QObject):
         self._read_header_buf = bytearray()
         self._read_payload_buf = bytearray()
         self._read_payload_len: int | None = None
-        # Captured by _stderr_reader_loop, not read directly off self._proc
-        # .stderr — see _start_process's stderr_msg for why.
-        self._stderr_tail: deque[str] = deque(maxlen=200)
-        self._stderr_thread: threading.Thread | None = None
 
     @classmethod
     def get_instance(
@@ -279,38 +450,6 @@ class PluginDaemon(QObject):
             if daemon:
                 daemon.shutdown()
 
-    def _resolve_plugin_python_executable(self) -> Path:
-        """The plugin's own .venv interpreter (see `_plugin_python`)."""
-        return _plugin_python(self.plugin_id)
-
-    def _resolve_daemon_script(self) -> Path:
-        """Resolve daemon_worker.py path if not explicitly supplied."""
-        if self.daemon_script_path and self.daemon_script_path.exists():
-            return self.daemon_script_path
-
-        # Check installed plugin directory
-        plugin_dir = Path.home() / ".karcytics" / "plugins" / self.plugin_id
-        candidate = plugin_dir / "src" / "karcytics_plugins" / self.plugin_id / "analysis" / "daemon_worker.py"
-        if candidate.exists():
-            return candidate
-
-        # Try import spec location
-        try:
-            import importlib.util
-
-            mod_name = f"karcytics_plugins.{self.plugin_id}.analysis.daemon_worker"
-            spec = importlib.util.find_spec(mod_name)
-            if spec and spec.origin:
-                return Path(spec.origin)
-        except Exception:
-            pass
-
-        raise FileNotFoundError(f"Could not locate daemon worker script for plugin '{self.plugin_id}'.")
-
-    def is_running(self) -> bool:
-        """Whether the worker process is up now. Never starts it."""
-        return _alive(self._proc)
-
     def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Ensure worker subprocess is running and ready.
 
@@ -326,53 +465,12 @@ class PluginDaemon(QObject):
         """Start worker subprocess and wait for startup ready handshake."""
         self._terminate_process()
 
-        python_exe = self._resolve_plugin_python_executable()
-        daemon_script = self._resolve_daemon_script()
-
-        self._logger.info(
-            "Starting PluginDaemon process using python=%s script=%s",
-            python_exe,
-            daemon_script,
-            extra={"log_event": "process_start"},
-        )
-
-        sp_kwargs: dict[str, Any] = {}
-        if sys.platform == "win32":
-            sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-
-        env = _build_worker_env(
-            {
-                "PYTHONUNBUFFERED": "1",
-                "KARCYTICS_PLUGIN_ID": self.plugin_id,
-            }
-        )
-        token = _launch_token_for(self.plugin_id)
-        if token:
-            env[LAUNCH_FRAME_ENV] = "1"
-
-        start_time = time.monotonic()
-        self._proc = subprocess.Popen(
-            [str(python_exe), str(daemon_script)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
-            **sp_kwargs,
-        )
-        if token:
-            _send_launch_frame(self._proc, token, self._logger)
-
-        self._stderr_tail.clear()
-        self._stderr_thread = threading.Thread(
-            target=self._stderr_reader_loop, name=f"plugin-daemon-stderr-{self.plugin_id}", daemon=True
-        )
-        self._stderr_thread.start()
+        start_time = self._spawn({"PYTHONUNBUFFERED": "1", "KARCYTICS_PLUGIN_ID": self.plugin_id})
+        self._watch_stderr()
 
         ready_frame, reason = self._await_ready_frame(timeout=timeout, patience=patience)
         if not ready_frame or ready_frame.get("status") != "ready":
-            if self._stderr_thread is not None and self._proc is not None and self._proc.poll() is not None:
-                self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
-            stderr_msg = "\n".join(self._stderr_tail)
+            stderr_msg = self._stderr_text()
             self._terminate_process()
             error_msg = (
                 f"PluginDaemon for '{self.plugin_id}' failed ready handshake ({reason or 'unexpected frame'}). "
@@ -381,13 +479,7 @@ class PluginDaemon(QObject):
             self._logger.critical(error_msg, extra={"log_event": "ready_handshake_failed"})
             raise RuntimeError(error_msg)
 
-        self._logger.info(
-            "PluginDaemon successfully started and ready.",
-            extra={
-                "log_event": "process_ready",
-                "duration_ms": round((time.monotonic() - start_time) * 1000, 2),
-            },
-        )
+        self._log_ready(start_time)
 
     def _await_ready_frame(self, timeout: float, patience: float) -> tuple[dict | None, str]:
         """Read the worker's first frame, waiting as long as the process lives.
@@ -416,39 +508,6 @@ class PluginDaemon(QObject):
                     round(max(timeout, patience)),
                     extra={"log_event": "slow_start"},
                 )
-
-    def _send_frame(self, data: dict) -> None:
-        """Write a length-prefixed msgpack frame to subprocess stdin."""
-        if not self._proc or not self._proc.stdin:
-            raise RuntimeError("Subprocess is not running.")
-        payload = msgpack.packb(data, use_bin_type=True)
-        length_header = struct.pack(">I", len(payload))
-        self._proc.stdin.write(length_header + payload)
-        self._proc.stdin.flush()
-
-    def _stderr_reader_loop(self) -> None:
-        """Continuously drain the worker's stderr for as long as the process lives.
-
-        `stderr=subprocess.PIPE` gives the OS pipe a fixed buffer (64KB on
-        macOS); nothing upstream of this reads it during normal operation
-        otherwise, since only the failure path in `_start_process` ever
-        touched `self._proc.stderr` directly, and only once, after startup
-        already failed. A worker that writes enough to stderr during normal
-        operation (verbose third-party logging, repeated warnings from a
-        long computation, ...) fills that buffer and then blocks on its own
-        next `write()` call — including from its main thread — which looks
-        indistinguishable from a hang with no obvious cause. Tucking each
-        line into `_stderr_tail` instead of discarding it also means the
-        failure path above still has something real to report.
-        """
-        proc = self._proc
-        if not proc or not proc.stderr:
-            return
-        for line in iter(proc.stderr.readline, b""):
-            text = line.decode("utf-8", errors="replace").rstrip("\n")
-            if text:
-                self._stderr_tail.append(text)
-                self._logger.debug(text, extra={"log_event": "worker_stderr"})
 
     def _read_bytes_exact(self, num_bytes: int, timeout: float, buf: bytearray) -> bool:  # noqa: C901, PLR0911, PLR0912 - each early return is one pipe state (EOF, timeout, EAGAIN)
         """Read exactly num_bytes into buf (appended in place) using non-blocking os.read.
@@ -483,7 +542,7 @@ class PluginDaemon(QObject):
                         if chunk:
                             buf.extend(chunk)
                 except Exception:
-                    pass
+                    self._log_ignored("Reading what the exited worker left behind")
                 return len(buf) == num_bytes
 
             remaining_timeout = timeout - (time.time() - start_time)
@@ -562,7 +621,7 @@ class PluginDaemon(QObject):
                             try:
                                 self._send_frame({"method": "cancel"})
                             except Exception:
-                                pass
+                                self._log_ignored("Sending the cancel request")
                             return {"error": "Task cancelled."}
 
                         if (proc := self._proc) is None or proc.poll() is not None:  # stop() may clear it
@@ -600,18 +659,7 @@ class PluginDaemon(QObject):
 
     def _terminate_process(self) -> None:
         """Terminate the worker subprocess safely."""
-        if self._proc:
-            try:
-                if self._proc.poll() is None:
-                    self._proc.terminate()
-                    self._proc.wait(timeout=2.0)
-            except Exception:
-                try:
-                    self._proc.kill()
-                except Exception:
-                    pass
-            finally:
-                self._proc = None
+        self._end_process()
         # Any partially-read frame belonged to this process's now-dead pipe.
         self._read_header_buf = bytearray()
         self._read_payload_buf = bytearray()
@@ -624,12 +672,12 @@ class PluginDaemon(QObject):
                 try:
                     self._send_frame({"method": "exit"})
                 except Exception:
-                    pass
+                    self._log_ignored("Asking the process to exit")
             self._terminate_process()
             self._logger.info("PluginDaemon shut down.", extra={"log_event": "process_shutdown"})
 
 
-class PluginUIDaemon(QObject):
+class PluginUIDaemon(_PluginProcess):
     """Manages a long-lived, window-hosting worker process for a plugin's UI.
 
     Unlike `PluginDaemon`, which is strictly synchronous request/response (one
@@ -653,6 +701,14 @@ class PluginUIDaemon(QObject):
     schema differs, so both daemon flavors can share process-management
     conventions without a transport-level fork.
     """
+
+    # Both plugin layouts in use: the newer `src/karcytics_plugins/<id>/` tree and a plain
+    # `ui_daemon.py` at the plugin's own root (the older manifest_version-2 layout). A plugin
+    # moving to `PluginUIDaemon` shouldn't need to restructure its package to add this one file.
+    _SCRIPT_PATHS = ("src/karcytics_plugins/{id}/ui_daemon.py", "ui_daemon.py")
+    _SCRIPT_MODULE = "ui_daemon"
+    _SCRIPT_LABEL = "UI daemon"
+    _THREAD_PREFIX = "ui-daemon"
 
     event_received = Signal(str, object)  # topic, payload
     process_exited = Signal()
@@ -709,10 +765,7 @@ class PluginUIDaemon(QObject):
         daemon_script_path: Path | str | None = None,
         parent: QObject | None = None,
     ):
-        super().__init__(parent)
-        self.plugin_id = plugin_id
-        self.daemon_script_path = Path(daemon_script_path) if daemon_script_path else None
-        self._logger = get_logger(__name__, plugin_id)
+        super().__init__(plugin_id, daemon_script_path, parent)
         # Set by a caller (e.g. karcytics/ui/windows/workspace/plugin_loader.py's
         # _instantiate_isolated_overlay, or __main__.py's isolated smoke test)
         # before the first ensure_started()/call(), to stage
@@ -727,7 +780,6 @@ class PluginUIDaemon(QObject):
         # [x, y, width, height] of a loading window the Hub is showing for the
         # next start: the module then starts hidden (see hidden_start.py).
         self.host_loader_geometry: list[int] | None = None
-        self._proc: subprocess.Popen | None = None
         self._start_lock = threading.Lock()
         self._next_request_id = itertools.count(1)
         self._pending: dict[int, queue.Queue[Any]] = {}
@@ -745,10 +797,6 @@ class PluginUIDaemon(QObject):
         # Set by abort_start() (lock-free, from any thread) to end a wait in
         # _await_ready_frame early; cleared by each new _start_process().
         self._abort_start = threading.Event()
-        # Captured by _stderr_reader_loop, not read directly off self._proc
-        # .stderr — see _start_process's stderr_msg for why.
-        self._stderr_tail: deque[str] = deque(maxlen=200)
-        self._stderr_thread: threading.Thread | None = None
 
     @classmethod
     def get_instance(
@@ -785,11 +833,7 @@ class PluginUIDaemon(QObject):
         """
         with cls._registry_lock:
             daemon = cls._instances.get(plugin_id)
-            if daemon is None:
-                return None
-            if daemon._proc is None or daemon._proc.poll() is None:
-                return daemon
-            return None
+            return None if daemon is None or daemon.has_exited() else daemon
 
     @classmethod
     def start_instance(
@@ -811,48 +855,6 @@ class PluginUIDaemon(QObject):
             daemon = cls._instances.pop(plugin_id, None)
             if daemon:
                 daemon.shutdown()
-
-    def _resolve_plugin_python_executable(self) -> Path:
-        """The plugin's own .venv interpreter (see `_plugin_python`)."""
-        return _plugin_python(self.plugin_id)
-
-    def _resolve_daemon_script(self) -> Path:
-        """Resolve ui_daemon.py path if not explicitly supplied.
-
-        Checks both plugin layouts in use: the newer `src/karcytics_plugins/<id>/`
-        tree (e.g. Flow Cytometry) and a plain `ui_daemon.py` at the plugin's
-        own root (alongside `manifest.json`/`__init__.py`, e.g. Synthetic
-        Biology's older manifest_version-2 layout) — a plugin migrating to
-        `PluginUIDaemon` shouldn't need to restructure its whole package
-        layout just to add this one file.
-        """
-        if self.daemon_script_path and self.daemon_script_path.exists():
-            return self.daemon_script_path
-
-        plugin_dir = Path.home() / ".karcytics" / "plugins" / self.plugin_id
-        candidates = [
-            plugin_dir / "src" / "karcytics_plugins" / self.plugin_id / "ui_daemon.py",
-            plugin_dir / "ui_daemon.py",
-        ]
-        for candidate in candidates:
-            if candidate.exists():
-                return candidate
-
-        try:
-            import importlib.util
-
-            mod_name = f"karcytics_plugins.{self.plugin_id}.ui_daemon"
-            spec = importlib.util.find_spec(mod_name)
-            if spec and spec.origin:
-                return Path(spec.origin)
-        except Exception:
-            pass
-
-        raise FileNotFoundError(f"Could not locate UI daemon script for plugin '{self.plugin_id}'.")
-
-    def is_running(self) -> bool:
-        """Whether the worker process is up now. Never starts it."""
-        return _alive(self._proc)
 
     def ensure_started(self, timeout: float = 30.0, patience: float = READY_PATIENCE_S) -> None:
         """Ensure the worker subprocess is running, ready, and being read from.
@@ -902,53 +904,17 @@ class PluginUIDaemon(QObject):
         self._stop_reader.clear()
         self._abort_start.clear()
 
-        python_exe = self._resolve_plugin_python_executable()
-        daemon_script = self._resolve_daemon_script()
-
-        self._logger.info(
-            "Starting PluginUIDaemon process using python=%s script=%s",
-            python_exe,
-            daemon_script,
-            extra={"log_event": "process_start"},
-        )
-
-        sp_kwargs: dict[str, Any] = {}
-        if sys.platform == "win32":
-            sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-
-        env = _build_worker_env(self._start_options())
-        token = _launch_token_for(self.plugin_id)
-        if token:
-            env[LAUNCH_FRAME_ENV] = "1"
-
-        start_time = time.monotonic()
-        self._proc = subprocess.Popen(
-            [str(python_exe), str(daemon_script)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
-            **sp_kwargs,
-        )
-        if token:
-            _send_launch_frame(self._proc, token, self._logger)
-
+        start_time = self._spawn(self._start_options())
         self._reader_thread = threading.Thread(
             target=self._reader_loop, name=f"ui-daemon-reader-{self.plugin_id}", daemon=True
         )
         self._reader_thread.start()
 
-        self._stderr_tail.clear()
-        self._stderr_thread = threading.Thread(
-            target=self._stderr_reader_loop, name=f"ui-daemon-stderr-{self.plugin_id}", daemon=True
-        )
-        self._stderr_thread.start()
+        self._watch_stderr()
 
         ready_frame, reason = self._await_ready_frame(timeout=timeout, patience=patience)
         if ready_frame is None:
-            if self._stderr_thread is not None and self._proc is not None and self._proc.poll() is not None:
-                self._stderr_thread.join(timeout=1.0)  # let it drain what the dead process wrote
-            stderr_msg = "\n".join(self._stderr_tail)
+            stderr_msg = self._stderr_text()
             self._terminate_process()
             if reason == _CANCELLED:
                 self._logger.info(
@@ -963,13 +929,7 @@ class PluginUIDaemon(QObject):
             self._logger.critical(error_msg, extra={"log_event": "ready_handshake_failed"})
             raise RuntimeError(error_msg)
 
-        self._logger.info(
-            "PluginUIDaemon successfully started and ready.",
-            extra={
-                "log_event": "process_ready",
-                "duration_ms": round((time.monotonic() - start_time) * 1000, 2),
-            },
-        )
+        self._log_ready(start_time)
 
     def _await_ready_frame(
         self, timeout: float, patience: float = READY_PATIENCE_S
@@ -1027,32 +987,6 @@ class PluginUIDaemon(QObject):
             buf.extend(chunk)
         return bytes(buf)
 
-    def _stderr_reader_loop(self) -> None:
-        """Continuously drain the worker's stderr for as long as the process lives.
-
-        `stderr=subprocess.PIPE` gives the OS pipe a fixed buffer (64KB on
-        macOS); nothing upstream of this reads it during normal operation
-        otherwise, since only the failure path in `_start_process` ever
-        touched `self._proc.stderr` directly, and only once, after startup
-        already failed. A window process that writes enough to stderr while
-        running (verbose third-party logging, repeated warnings during a
-        long render, ...) fills that buffer and then blocks on its own next
-        `write()` call — including from its Qt main thread, which freezes
-        the whole window (a native "beachball", not a normal busy spinner)
-        with no obvious cause, since the actual computation may be
-        long-since finished. Tucking each line into `_stderr_tail` instead
-        of discarding it also means the failure path above still has
-        something real to report.
-        """
-        proc = self._proc
-        if not proc or not proc.stderr:
-            return
-        for line in iter(proc.stderr.readline, b""):
-            text = line.decode("utf-8", errors="replace").rstrip("\n")
-            if text:
-                self._stderr_tail.append(text)
-                self._logger.debug(text, extra={"log_event": "worker_stderr"})
-
     def _reader_loop(self) -> None:
         """Continuously drain the worker's stdout, demultiplexing response/event frames.
 
@@ -1104,14 +1038,6 @@ class PluginUIDaemon(QObject):
 
         self.process_exited.emit()
 
-    def _send_frame(self, data: dict[str, Any]) -> None:
-        if not self._proc or not self._proc.stdin:
-            raise RuntimeError("Subprocess is not running.")
-        payload = msgpack.packb(data, use_bin_type=True)
-        header = struct.pack(">I", len(payload))
-        self._proc.stdin.write(header + payload)
-        self._proc.stdin.flush()
-
     def call(self, method: str, kwargs: dict[str, Any], timeout: float = 120.0) -> Any:
         """Send a request frame and block until its matching response arrives.
 
@@ -1154,18 +1080,7 @@ class PluginUIDaemon(QObject):
 
     def _terminate_process(self) -> None:
         self._stop_reader.set()
-        if self._proc:
-            try:
-                if self._proc.poll() is None:
-                    self._proc.terminate()
-                    self._proc.wait(timeout=2.0)
-            except Exception:
-                try:
-                    self._proc.kill()
-                except Exception:
-                    pass
-            finally:
-                self._proc = None
+        self._end_process()
         if self._reader_thread and self._reader_thread.is_alive():
             self._reader_thread.join(timeout=2.0)
         self._reader_thread = None
@@ -1195,6 +1110,6 @@ class PluginUIDaemon(QObject):
                 try:
                     self._send_frame({"kind": "request", "request_id": -1, "method": "exit", "kwargs": {}})
                 except Exception:
-                    pass
+                    self._log_ignored("Asking the process to exit")
             self._terminate_process()
         self._logger.info("PluginUIDaemon shut down.", extra={"log_event": "process_shutdown"})

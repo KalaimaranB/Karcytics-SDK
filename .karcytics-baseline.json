@@ -115,10 +115,8 @@
       "KS302:TriStateCostume.attach": 91
     },
     "src/karcytics_sdk/plugin/daemon.py": {
-      "KS300": 1200,
-      "KS321": 2,
-      "KS343": 1,
-      "KS360": 2
+      "KS300": 1115,
+      "KS343": 1
     },
     "src/karcytics_sdk/plugin/dialogs.py": {
       "KS360": 1
