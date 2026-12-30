@@ -54,8 +54,7 @@
     },
     "src/karcytics_sdk/host/ai.py": {
       "KS302:AIAssistant._gather_context": 86,
-      "KS302:AIAssistant.ask_question": 113,
-      "KS360": 4
+      "KS302:AIAssistant.ask_question": 111
     },
     "src/karcytics_sdk/host/core_services.py": {
       "KS302:CoreServicesServer.start": 81,

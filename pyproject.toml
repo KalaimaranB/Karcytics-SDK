@@ -104,7 +104,6 @@ select = [
 ]
 ignore = [
     "E501",  # Line too long (handled by formatting standards)
-    "E722",  # Bare excepts (utilised in AI connection retry fallbacks)
     "D100",  # Missing docstring in public module
     "D101",  # Missing docstring in public class (redundant for UI colors/fallback classes)
     "D102",  # Missing docstring in public method (redundant for standard UI properties/callbacks)

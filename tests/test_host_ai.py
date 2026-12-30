@@ -56,6 +56,7 @@ def test_ai_server_reuses_existing_healthy_server(mock_socket, mock_get, mock_ex
     mock_socket.return_value.__enter__.return_value = mock_s
 
     mock_res = MagicMock(status_code=200)
+    mock_res.json.return_value = {"object": "list", "data": []}
     mock_get.return_value = mock_res
 
     manager = AIServerManager()

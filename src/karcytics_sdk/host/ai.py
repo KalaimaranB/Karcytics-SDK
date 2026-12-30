@@ -5,8 +5,10 @@ and a manager to handle the standalone background AI server.
 """
 
 import atexit
+import json
 import logging
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -21,6 +23,9 @@ from PySide6.QtCore import QObject, Signal
 from .docs import docs_registry
 
 _MAX_HISTORY_MESSAGES = 20  # the last 10 exchanges
+_HOST = "127.0.0.1"
+_DEFAULT_PORT = 8080
+_START_POLLS = 30  # half a second apart
 _MIN_KEYWORD_LENGTH = 4  # shorter words are mostly stop words
 
 
@@ -50,11 +55,18 @@ class AIServerManager:
             self.model_path = model_path
         self.signals = AIServerSignals()
         self.logger = logging.getLogger("karcytics.ai")
-        self._process: subprocess.Popen | None = None
+        self._process: subprocess.Popen | None = None  # the server we started; never someone else's
         self._is_running = False
+        self._port = _DEFAULT_PORT
+        self._starting = threading.Lock()  # a second start waits for the first and uses its server
 
         # Ensure server is stopped when Karcytics exits
         atexit.register(self.stop_server)
+
+    @property
+    def server_url(self) -> str:
+        """Where the server is: port 8080, or another when a different program holds that one."""
+        return f"http://{_HOST}:{self._port}"
 
     def start_server(self) -> None:
         """Attempt to start the AI server in a background thread."""
@@ -69,89 +81,116 @@ class AIServerManager:
         # Run the actual startup logic in a thread to keep UI alive
         threading.Thread(target=self._start_server_internal, daemon=True).start()
 
-    def _start_server_internal(self) -> None:  # noqa: C901 - reuse, start, then poll the local server in one place
-        """The actual blocking startup and polling logic."""
-        import socket
+    def _start_server_internal(self) -> None:
+        """Reuse a healthy server or start one, then wait until it answers. Blocks."""
+        with self._starting:
+            try:
+                if not self._ours_alive():
+                    self._port = _DEFAULT_PORT
+                if self._listening() and self._answers(timeout=2):
+                    self.logger.info("Healthy AI Server already running at %s. Reusing.", self.server_url)
+                    self._report_started()
+                    return
+                self._end_own_process()  # one we started that never came up
+                self._port = self._free_port()
+                self._wait_until_ready(self._launch())
+            except Exception as e:
+                self.logger.exception("Failed to start AI server.")
+                self.signals.server_error.emit(str(e))
 
-        import requests
+    def _ours_alive(self) -> bool:
+        return self._process is not None and self._process.poll() is None
 
-        # 1. Quick check for existing server
+    def _report_started(self) -> None:
+        self._is_running = True
+        self.signals.server_started.emit()
+
+    def _launch(self) -> subprocess.Popen:
+        abs_model_path = str(Path(self.model_path).absolute())
+        cmd = [
+            sys.executable,
+            "-m",
+            "karcytics",
+            "ai-server",
+            "--model",
+            abs_model_path,
+            "--host",
+            _HOST,
+            "--port",
+            str(self._port),
+            "--n_ctx",
+            "8192",
+            "--verbose",
+            "False",
+        ]
+        self.logger.info("Starting AI Server at %s: %s", self.server_url, abs_model_path)
+        self.ai_log_path = Path.home() / ".karcytics" / "ai_server.log"
+        with open(self.ai_log_path, "w") as log:  # the server keeps its own handle
+            process = subprocess.Popen(cmd, stdout=log, stderr=log, text=True)
+        self._process = process
+        return process
+
+    def _wait_until_ready(self, process: subprocess.Popen) -> None:
+        for _ in range(_START_POLLS):
+            if self._process is not process:
+                return  # stopped by the user while it was starting
+            if process.poll() is not None:
+                break
+            if self._answers(timeout=1):
+                self._report_started()
+                self.logger.info("AI Server is ready.")
+                return
+            time.sleep(0.5)
+
+        error_msg = "AI Server failed to respond after 15 seconds."
+        if process.poll() is not None:
+            error_msg = f"AI Server crashed: {self.ai_log_path.read_text(errors='replace')[:500]}"
+        self.logger.error(error_msg)
+        self._is_running = False
+        self.signals.server_error.emit(error_msg)
+
+    def _listening(self, timeout: float | None = None) -> bool:
+        """Whether any program accepts connections on our port."""
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if timeout is not None:
+                s.settimeout(timeout)
+            return s.connect_ex((_HOST, self._port)) == 0
+
+    def _answers(self, timeout: float) -> bool:
+        """Whether an AI server answers at `server_url`: ours, or one already running that we may use."""
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                if s.connect_ex(("127.0.0.1", 8080)) == 0:
-                    res = requests.get("http://localhost:8080/v1/models", timeout=2)
-                    if res.status_code == HTTPStatus.OK:
-                        self.logger.info("Healthy AI Server already running on 8080. Reusing.")
-                        self._is_running = True
-                        self.signals.server_started.emit()
-                        return
-        except:
-            pass
+            res = requests.get(f"{self.server_url}/v1/models", timeout=timeout)
+            if res.status_code != HTTPStatus.OK:
+                return False
+            # Another program's web server may answer any address with a page; only an AI server sends JSON.
+            return self._ours_alive() or isinstance(res.json(), dict)
+        except (requests.RequestException, ValueError) as e:
+            self.logger.debug("No AI server at %s: %s", self.server_url, e)
+            return False
 
-        # 2. Cleanup port if needed
-        if sys.platform != "win32":
-            subprocess.run(["pkill", "-f", "llama_cpp.server"], capture_output=True)
-            time.sleep(1)
+    def _free_port(self) -> int:
+        """8080 unless another program has it, then any port the system gives."""
+        self._port = _DEFAULT_PORT
+        if not self._listening():
+            return _DEFAULT_PORT
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind((_HOST, 0))
+            port = s.getsockname()[1]
+        self.logger.info("Port %d is used by another program; using %d.", _DEFAULT_PORT, port)
+        return port
 
+    def _end_own_process(self) -> None:
+        process, self._process = self._process, None
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
         try:
-            abs_model_path = str(Path(self.model_path).absolute())
-            cmd = [
-                sys.executable,
-                "-m",
-                "karcytics",
-                "ai-server",
-                "--model",
-                abs_model_path,
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "8080",
-                "--n_ctx",
-                "8192",
-                "--verbose",
-                "False",
-            ]
-
-            self.logger.info(f"Starting AI Server: {abs_model_path}")
-
-            self.ai_log_path = Path.home() / ".karcytics" / "ai_server.log"
-            self.ai_log_file = open(self.ai_log_path, "w")
-
-            self._process = subprocess.Popen(cmd, stdout=self.ai_log_file, stderr=self.ai_log_file, text=True)
-
-            # Polling loop
-            for _ in range(30):
-                if self._process.poll() is not None:
-                    break
-
-                try:
-                    res = requests.get("http://localhost:8080/v1/models", timeout=1)
-                    if res.status_code == HTTPStatus.OK:
-                        self._is_running = True
-                        self.signals.server_started.emit()
-                        self.logger.info("AI Server is ready.")
-                        return
-                except:
-                    pass
-                time.sleep(0.5)
-
-            # Fail state
-            error_msg = "AI Server failed to respond after 15 seconds."
-            if self._process and self._process.poll() is not None:
-                self.ai_log_file.close()
-                log_text = self.ai_log_path.read_text()
-                error_msg = f"AI Server crashed: {log_text[:500]}"
-
-            self.logger.error(error_msg)
-            self.signals.server_error.emit(error_msg)
-            self._is_running = False
-
-        except Exception as e:
-            self.logger.error(f"Failed to start AI server: {e}")
-            self.signals.server_error.emit(str(e))
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
     def stop_server(self) -> None:
-        """Stop the standalone AI server."""
+        """Stop the AI server if we started it. One that was already running is left alone."""
         if self._process:
             self._process.terminate()
             self._process = None
@@ -164,39 +203,38 @@ class AIServerManager:
         Returns:
             True if the server responded to the model query endpoint, False otherwise.
         """
-        import socket
-
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.settimeout(0.3)
-                if s.connect_ex(("127.0.0.1", 8080)) == 0:
-                    try:
-                        res = requests.get("http://localhost:8080/v1/models", timeout=0.3)
-                        if res.status_code == HTTPStatus.OK:
-                            self._is_running = True
-                            return True
-                    except:
-                        pass
-        except:
-            pass
-        self._is_running = False
-        return False
+            self._is_running = self._listening(timeout=0.3) and self._answers(timeout=0.3)
+        except OSError as e:
+            self.logger.debug("Checking for the AI server failed: %s", e)
+            self._is_running = False
+        return self._is_running
 
 
 class AIAssistant:
     """Interface for plugins to interact with the Gemma 4 AI."""
 
-    def __init__(self, server_url: str = "http://localhost:8080", host_docs_dir: str | Path | None = None):
+    def __init__(self, server_url: str | None = None, host_docs_dir: str | Path | None = None):
         """Initialize the AI assistant with server connection details.
 
         Args:
-            server_url: Address of the running inference engine.
+            server_url: Address of the inference engine. By default the one `ai_manager` runs,
+                wherever that is at the time of each question.
             host_docs_dir: Root directory containing compiled index manuals.
         """
-        self.server_url = server_url
+        self._server_url = server_url
         self.logger = logging.getLogger("karcytics.ai")
         self.history: list[dict[str, str]] = []  # Keep track of conversation
         self.host_docs_dir = Path(host_docs_dir) if host_docs_dir else None
+
+    @property
+    def server_url(self) -> str:
+        """The address questions go to."""
+        return self._server_url or ai_manager.server_url
+
+    @server_url.setter
+    def server_url(self, url: str | None) -> None:
+        self._server_url = url
 
     def ask_question(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917 - public API; streaming and plain replies share the context step
         self,
@@ -228,8 +266,8 @@ class AIAssistant:
                 ]
                 if lines:
                     soul_content = "CRITICAL PERSONA INSTRUCTIONS:\n" + "\n".join(lines) + "\n\n"
-            except:
-                pass
+            except (OSError, UnicodeDecodeError) as e:
+                self.logger.warning("Could not read %s: %s", soul_path, e)
 
         # 2. Define the base persona (Technical backbone)
         persona = (
@@ -264,8 +302,6 @@ class AIAssistant:
 
             if response.status_code == HTTPStatus.OK:
                 if stream:
-                    import json
-
                     full_reply = ""
                     for line in response.iter_lines():
                         if line:
@@ -275,14 +311,14 @@ class AIAssistant:
                                     break
                                 try:
                                     chunk = json.loads(line_text[6:])
-                                    delta = chunk["choices"][0]["delta"]
-                                    if "content" in delta:
-                                        content = delta["content"]
-                                        full_reply += content
-                                        if callback:
-                                            callback(content)
-                                except:
+                                    content = chunk["choices"][0]["delta"].get("content")
+                                except (ValueError, LookupError, TypeError, AttributeError) as e:
+                                    self.logger.debug("Skipped an unreadable piece of the reply: %s", e)
                                     continue
+                                if content:
+                                    full_reply += content
+                                    if callback:
+                                        callback(content)
 
                     reply = full_reply
                 else:
@@ -376,8 +412,8 @@ class AIAssistant:
                 for kw in prompt_keywords:
                     if kw in head:
                         score += 1
-            except:
-                pass
+            except OSError as e:
+                self.logger.debug("Could not read %s: %s", f, e)
             scored_files.append((score, f))
 
         # Sort by score (highest first)
@@ -394,8 +430,8 @@ class AIAssistant:
                 context_parts.append(f"--- SOURCE: {f.name} ---\n{chunk}\n")
                 sources.append(f.name)
                 current_len += len(chunk)
-            except:
-                pass
+            except OSError as e:
+                self.logger.debug("Could not read %s: %s", f, e)
 
         return "\n".join(context_parts), sources
 
