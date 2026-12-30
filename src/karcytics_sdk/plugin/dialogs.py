@@ -7,6 +7,7 @@ that work with the current theme.
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -110,7 +111,7 @@ def get_image_paths(parent: QWidget | None = None, title: str = "Select Images",
     return file_paths if file_paths else []
 
 
-def import_assets_workflow(parent: QWidget | None, project_manager, file_paths: list[str]) -> list[str]:
+def import_assets_workflow(parent: QWidget | None, project_manager: Any, file_paths: list[str]) -> list[str]:
     """Orchestrates the multi-file import workflow as requested by the user.
 
     1. If multiple files, asks if they should be grouped in a subdirectory.

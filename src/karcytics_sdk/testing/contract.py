@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -44,13 +45,13 @@ class ContractTestBase:
     def manifest(self) -> PluginManifest:
         return self._resolve_manifest()
 
-    def test_manifest_is_valid(self, manifest: PluginManifest):
+    def test_manifest_is_valid(self, manifest: PluginManifest) -> None:
         """Test that the manifest is parsable and contains required fields."""
         assert manifest.name, "Plugin name is missing or empty"
         assert manifest.entry_point, "Entry point is missing or empty"
         assert manifest.sdk_version, "SDK version is missing or empty"
 
-    def test_headless_initialization(self, manifest: PluginManifest):
+    def test_headless_initialization(self, manifest: PluginManifest) -> None:
         """Test that the plugin can initialize in a headless environment without Core."""
         import importlib
 
@@ -64,8 +65,8 @@ class ContractTestBase:
             without needing per-capability mock classes.
             """
 
-            def __getattr__(self, name):
-                def _noop(*args, **kwargs):
+            def __getattr__(self, name: str) -> Any:
+                def _noop(*args: Any, **kwargs: Any) -> None:
                     return None
 
                 return _noop

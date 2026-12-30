@@ -3,6 +3,7 @@
 This module is deprecated. Please use the modular `karcytics_sdk.cli` package instead.
 """
 
+import argparse
 import warnings
 
 from karcytics_sdk.cli.commands import diagnostics, migrate, scaffold, security
@@ -18,17 +19,15 @@ warnings.warn(
 class SDKCLI:
     """Deprecated CLI handler for Karcytics SDK operations."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from karcytics_sdk.host.sign_plugin import PluginSigner
 
         self.signer = PluginSigner()
 
     def init_identity(self) -> bool:
-        return security.init_identity(None)
+        return security.init_identity(argparse.Namespace())
 
     def sign_plugin(self, plugin_dir: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         return security.sign_plugin(args)
@@ -38,8 +37,6 @@ class SDKCLI:
 
         os.environ["__TMP_KEY"] = project_private_key_pem.decode()
 
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         args.key_env = "__TMP_KEY"
@@ -48,8 +45,6 @@ class SDKCLI:
         return success
 
     def delegate_identity(self, pub_path: str, name: str, authority: str | None = None) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.pub_path = pub_path
         args.name = name
@@ -57,27 +52,26 @@ class SDKCLI:
         return security.delegate_identity(args)
 
     def print_registry_entry(self) -> bool:
-        return security.print_registry_entry(None)
+        return security.print_registry_entry(argparse.Namespace())
 
     def generate_sbom(self, output_format: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.format = output_format
         return diagnostics.generate_sbom(args)
 
     def evaluate_plugin(self, plugin_dir: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         return diagnostics.evaluate_plugin(args)
 
     def create_manifest(
-        self, plugin_dir: str, id_arg=None, name_arg=None, version_arg=None, description_arg=None
+        self,
+        plugin_dir: str,
+        id_arg: str | None = None,
+        name_arg: str | None = None,
+        version_arg: str | None = None,
+        description_arg: str | None = None,
     ) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         args.id = id_arg
@@ -87,29 +81,21 @@ class SDKCLI:
         return scaffold.create_manifest(args)
 
     def bootstrap_plugin(self, plugin_dir: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         return scaffold.bootstrap_plugin(args)
 
     def doctor_plugin(self, plugin_dir: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         return diagnostics.doctor_plugin(args)
 
     def init_plugin(self, plugin_name: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_name = plugin_name
         return scaffold.init_plugin(args)
 
     def migrate_plugin(self, plugin_dir: str) -> bool:
-        import argparse
-
         args = argparse.Namespace()
         args.plugin_dir = plugin_dir
         return migrate.migrate_plugin(args)

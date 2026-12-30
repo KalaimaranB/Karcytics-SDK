@@ -3,10 +3,11 @@
 import math
 import random
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QMouseEvent,
     QPainter,
     QPainterPath,
     QPen,
@@ -19,9 +20,11 @@ from PySide6.QtWidgets import (
     QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsView,
+    QStyleOptionGraphicsItem,
+    QWidget,
 )
 
-from .cyto_costumes import CostumeFactory
+from .cyto_costumes import CostumeFactory, CytoCostume
 from .draggable import DraggableMixin
 from .effects import apply_glow_effect
 from .plugin_theme import theme_manager
@@ -30,7 +33,7 @@ from .plugin_theme import theme_manager
 class Particle(QGraphicsEllipseItem):
     """Energy particle with additive blending."""
 
-    def __init__(self, x, y):
+    def __init__(self, x: float, y: float) -> None:
         super().__init__(-3, -3, 6, 6)
         self.setPos(x, y)
         self.life = 1.0
@@ -43,11 +46,11 @@ class Particle(QGraphicsEllipseItem):
         self.setPen(QPen(Qt.PenStyle.NoPen))
         self.setZValue(-2)
 
-    def paint(self, painter, option, widget=None):
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         super().paint(painter, option, widget)
 
-    def update_particle(self):
+    def update_particle(self) -> bool:
         self.moveBy(self.dx, self.dy)
         self.life -= self.decay
         self.setOpacity(max(0, self.life))
@@ -61,7 +64,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
     drag_finished = Signal()
     dragged_by = Signal(QPoint)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._scene = QGraphicsScene(self)  # not 'scene': that is QGraphicsView.scene()
         self.setScene(self._scene)
@@ -79,7 +82,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self._init_draggable()
 
         self.time_step = 0.0
-        self.particles = []
+        self.particles: list[Particle] = []
 
         # Animation states
         self.is_blinking = False
@@ -95,7 +98,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.emotion = "happy"
 
         self.theme_manager = theme_manager
-        self.current_costume = None
+        self.current_costume: CytoCostume | None = None
         self.build_character()
 
         self.apply_theme()
@@ -105,7 +108,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.timer.timeout.connect(self.animate)
         self.timer.start(30)
 
-    def build_character(self):
+    def build_character(self) -> None:
         self.cyto_base_y = 250
         self.cyto_base_x = 150
 
@@ -201,7 +204,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
 
     # --- API Methods ---
 
-    def apply_theme(self):
+    def apply_theme(self) -> None:
         """Updates Cyto's costume based on the active theme."""
         if self.current_costume:
             self.current_costume.detach(self)
@@ -210,12 +213,12 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         self.current_costume = CostumeFactory.get_costume(theme_name)
         self.current_costume.attach(self)
 
-    def speak(self, text: str):
+    def speak(self, text: str) -> None:
         """Starts the character's talking animation."""
         self.is_talking = True
         self.talking_timer = 150  # Roughly 4 seconds of lip flap
 
-    def set_emotion(self, emotion: str):
+    def set_emotion(self, emotion: str) -> None:
         """Changes eye expression: 'happy', 'sad', 'thinking', 'surprised', 'scanning', 'cheering', 'idle'."""
         self.emotion = emotion
         if emotion == "cheering":
@@ -223,11 +226,11 @@ class CytoWidget(QGraphicsView, DraggableMixin):
         elif emotion == "thinking":
             self.target_arm_angle = -120  # Arm up like hand on chin
 
-    def point_at(self, angle: float):
+    def point_at(self, angle: float) -> None:
         """Points the lightsaber arm at a specific target angle."""
         self.target_arm_angle = angle
 
-    def play_animation(self, anim_name: str):
+    def play_animation(self, anim_name: str) -> None:
         """Plays a predefined animation sequence."""
         if anim_name == "cheering":
             self.target_arm_angle = -90  # Throw arm straight up in the air
@@ -236,7 +239,7 @@ class CytoWidget(QGraphicsView, DraggableMixin):
 
     # --- Internal Animation Loop ---
 
-    def update_body_path(self):
+    def update_body_path(self) -> None:
         """Update the character body's animated outline."""
         path = QPainterPath()
         base_radius = 45
@@ -255,23 +258,23 @@ class CytoWidget(QGraphicsView, DraggableMixin):
                 path.lineTo(x, y)
         self.body.setPath(path)
 
-    def drawBackground(self, painter, rect):
+    def drawBackground(self, painter: QPainter, rect: QRectF | QRect) -> None:
         """Override to prevent QGraphicsView from painting any background fill."""
         pass  # Intentionally empty — transparency handled by overlay paintEvent
 
-    def mousePressEvent(self, event) -> None:
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_press(event):
             super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_move(event):
             super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_release(event):
             super().mouseReleaseEvent(event)
 
-    def animate(self):
+    def animate(self) -> None:
         self.time_step += 0.05
 
         self.update_body_path()

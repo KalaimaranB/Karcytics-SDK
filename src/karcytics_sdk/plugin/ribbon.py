@@ -22,7 +22,7 @@ class ThemedToolbarContainer(QWidget):
     the container itself.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName(self.__class__.__name__)
         theme_manager.apply_style(self, f"QWidget#{self.objectName()} {{ {_TOOLBAR_CONTAINER_QSS} }}")
@@ -36,7 +36,7 @@ class BioRibbon(ThemedToolbarContainer):
     in background threads.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(10, 5, 10, 5)

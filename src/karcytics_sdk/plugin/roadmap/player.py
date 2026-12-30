@@ -18,6 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QLibraryInfo, QPointF, Qt, QTimer, QUrl
+from PySide6.QtGui import QResizeEvent, QShowEvent
 from PySide6.QtQml import QQmlAbstractUrlInterceptor, QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
@@ -271,12 +272,12 @@ class VideoPlayer(QDialog):
         self.scene.setScale(scale)
         self.scene.setPosition(QPointF((w - SCENE_W * scale) / 2, (h - SCENE_H * scale) / 2))
 
-    def resizeEvent(self, event) -> None:
+    def resizeEvent(self, event: QResizeEvent) -> None:
         """Keep the scene fitted."""
         super().resizeEvent(event)
         QTimer.singleShot(0, self._fit)
 
-    def showEvent(self, event) -> None:
+    def showEvent(self, event: QShowEvent) -> None:
         """Fit, then start playing."""
         super().showEvent(event)
         QTimer.singleShot(0, self._fit)

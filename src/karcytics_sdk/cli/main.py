@@ -9,7 +9,7 @@ from karcytics_sdk.cli.commands.scaffold import setup_scaffold_parser
 from karcytics_sdk.cli.commands.security import setup_security_parser
 
 
-def main():
+def main() -> None:
     """Main CLI execution entry point mapping command subparsers to CLI actions."""
     # ── Legacy Compatibility Shim ───────────────────────────────────
     args_list = sys.argv[1:]

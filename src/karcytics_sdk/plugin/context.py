@@ -1,3 +1,5 @@
+from typing import Any
+
 from karcytics_sdk.plugin.manifest import PluginManifest
 
 
@@ -14,7 +16,7 @@ class PluginContext:
         self._services = services
         self._manifest = manifest
 
-    def get(self, capability: str):
+    def get(self, capability: str) -> Any:
         """Retrieve a required capability if declared in the manifest."""
         if capability not in self._manifest.requires:
             raise UndeclaredCapabilityAccess(

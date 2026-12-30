@@ -1,5 +1,7 @@
 """Host Tier — Core-facing subsystems and utilities for the Karcytics application and SDK CLI."""
 
+from typing import Any
+
 from .core_services import CoreServicesClient, CoreServicesServer, RemoteCapabilityProxy
 from .docs import PluginDocumentation, docs_registry
 from .sign_plugin import sign_plugin
@@ -30,7 +32,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy loader for symbols with heavy dependencies.
 
     AI symbols need `requests`; `QtThreadBridge` needs PySide6 widgets, which

@@ -685,9 +685,9 @@ def crop_to_content(
     return image[y : y + h, x : x + w]
 
 
-def apply_false_color(*args, **kwargs):
+def apply_false_color(*args: object, **kwargs: object) -> None:
     pass
 
 
-def extract_thumbnail(*args, **kwargs):
+def extract_thumbnail(*args: object, **kwargs: object) -> None:
     pass

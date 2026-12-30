@@ -22,6 +22,7 @@ for actually reading a new dependency's LICENSE file before adding it.
 
 from __future__ import annotations
 
+import argparse
 import importlib.metadata as m
 import json
 import re
@@ -181,12 +182,12 @@ def main() -> int:
     return 1
 
 
-def check_licenses(args) -> bool:
+def check_licenses(args: argparse.Namespace) -> bool:
     """CLI entry: True when no disallowed license was found."""
     return main() == 0
 
 
-def setup_compliance_parser(subparsers) -> None:
+def setup_compliance_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     parser = subparsers.add_parser(
         "check-licenses",
         help="Fail if an installed dependency's license is incompatible with PolyForm Noncommercial.",

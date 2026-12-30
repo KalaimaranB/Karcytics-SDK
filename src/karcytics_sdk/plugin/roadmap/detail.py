@@ -10,6 +10,7 @@ text, never rich text.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -208,7 +209,7 @@ class RoadmapDetail(QFrame):
         self._layout.addStretch()
         self._scroll.verticalScrollBar().setValue(0)
 
-    def add_text(self, text: str, *, colour: str, font=None, wrap: bool = True) -> QLabel:
+    def add_text(self, text: str, *, colour: str, font: QFont | None = None, wrap: bool = True) -> QLabel:
         label = plain_label(text, wrap=wrap)
         label.setFont(font or Fonts.BODY)
         theme_manager.apply_style(label, f"color: {colour}; background: transparent; border: none;")
@@ -216,7 +217,7 @@ class RoadmapDetail(QFrame):
         return label
 
     def add_icon_text(
-        self, svg: str, text: str, *, colour: str, font=None, icon_colour: str = "", size: int = 14
+        self, svg: str, text: str, *, colour: str, font: QFont | None = None, icon_colour: str = "", size: int = 14
     ) -> QLabel:
         """A line led by an icon; the text wraps beside it."""
         row = QWidget()

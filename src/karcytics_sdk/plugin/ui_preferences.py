@@ -36,7 +36,7 @@ class SDKPreferencesDialog(QDialog):
     regardless of which process built it.
     """
 
-    def __init__(self, parent=None, client=None):
+    def __init__(self, parent: QWidget | None = None, client: Any = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Preferences")
         # Stable object names so an Academy course can find this dialog (and
@@ -50,7 +50,7 @@ class SDKPreferencesDialog(QDialog):
         self._apply_styles()
         theme_manager.subscribe(self._apply_styles)
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         main_layout = QHBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
@@ -90,7 +90,7 @@ class SDKPreferencesDialog(QDialog):
         item = self.nav_list.currentItem()
         return item.text() if item is not None else ""
 
-    def add_page(self, title: str, widget: QWidget):
+    def add_page(self, title: str, widget: QWidget) -> None:
         """Allow plugins to inject their own preference pages."""
         self.nav_list.addItem(title)
         self.stack.addWidget(widget)

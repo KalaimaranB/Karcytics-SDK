@@ -57,5 +57,5 @@ class FunctionalTask(AnalysisBase):
             # The AnalysisWorker will catch this and emit the error signal
             raise e
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<FunctionalTask: {self.name} ({self.plugin_id})>"

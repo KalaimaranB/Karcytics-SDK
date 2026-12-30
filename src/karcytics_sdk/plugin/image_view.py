@@ -21,7 +21,20 @@ from collections.abc import Iterable
 
 import numpy as np
 from PySide6.QtCore import QLineF, QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QMouseEvent, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QFont,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPen,
+    QPixmap,
+    QResizeEvent,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QGraphicsItem,
     QGraphicsItemGroup,
@@ -229,13 +242,13 @@ class ImageView(QGraphicsView):
         self.viewport().update()
         return True
 
-    def wheelEvent(self, event) -> None:
+    def wheelEvent(self, event: QWheelEvent) -> None:
         delta = event.angleDelta().y()
         if delta:
             self.zoom_by(self.ZOOM_STEP if delta > 0 else 1.0 / self.ZOOM_STEP)
         event.accept()
 
-    def resizeEvent(self, event) -> None:
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._center_empty_state()
         if self._image_item is not None and not self._user_zoomed:
@@ -248,7 +261,7 @@ class ImageView(QGraphicsView):
         self._left_drag_pans = enabled
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag if enabled else QGraphicsView.DragMode.NoDrag)
 
-    def _is_pan_press(self, event) -> bool:
+    def _is_pan_press(self, event: QMouseEvent) -> bool:
         if event.button() == Qt.MouseButton.MiddleButton:
             return True
         return event.button() == Qt.MouseButton.LeftButton and bool(
@@ -315,25 +328,25 @@ class ImageView(QGraphicsView):
         self._accepted_extensions = tuple(e.lower() for e in extensions)
         self.setAcceptDrops(bool(self._accepted_extensions))
 
-    def _dropped_paths(self, event) -> list[str]:
+    def _dropped_paths(self, event: QDropEvent) -> list[str]:
         mime = event.mimeData()
         if not self._accepted_extensions or not mime.hasUrls():
             return []
         return [u.toLocalFile() for u in mime.urls() if u.toLocalFile().lower().endswith(self._accepted_extensions)]
 
-    def dragEnterEvent(self, event) -> None:
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if self._dropped_paths(event):
             event.acceptProposedAction()
         else:
             event.ignore()
 
-    def dragMoveEvent(self, event) -> None:
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
         if self._dropped_paths(event):
             event.acceptProposedAction()
         else:
             event.ignore()
 
-    def dropEvent(self, event) -> None:
+    def dropEvent(self, event: QDropEvent) -> None:
         paths = self._dropped_paths(event)
         if paths:
             self.files_dropped.emit(paths)
@@ -366,7 +379,7 @@ class ImageView(QGraphicsView):
         self.viewport().unsetCursor()
         self.set_left_drag_pans(self._left_drag_pans)
 
-    def _calibration_point(self, event) -> QPointF:
+    def _calibration_point(self, event: QMouseEvent) -> QPointF:
         pos = self.mapToScene(event.position().toPoint())
         if self._calib_start is not None and event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             if abs(pos.x() - self._calib_start.x()) > abs(pos.y() - self._calib_start.y()):
@@ -439,7 +452,7 @@ class ImageView(QGraphicsView):
 
     # ── Mouse ────────────────────────────────────────────────────────────
 
-    def mousePressEvent(self, event) -> None:
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if self._calibrating and event.button() == Qt.MouseButton.LeftButton:
             self._calib_start = self._calibration_point(event)
             if self._calib_item is None:
@@ -458,14 +471,14 @@ class ImageView(QGraphicsView):
             event = _as_left_button(event)
         super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._calibrating and self._calib_start is not None and self._calib_item is not None:
             self._calib_item.setLine(QLineF(self._calib_start, self._calibration_point(event)))
             event.accept()
             return
         super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self._calibrating and self._calib_start is not None and event.button() == Qt.MouseButton.LeftButton:
             if self._calib_item is not None:  # the release point (and Shift state) is final
                 self._calib_item.setLine(QLineF(self._calib_start, self._calibration_point(event)))

@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from ...academy.details import Detail
@@ -84,7 +85,7 @@ def _section(detail: Detail) -> QWidget:
     return section
 
 
-def _point(text: str, font, colour: str) -> QWidget:
+def _point(text: str, font: QFont, colour: str) -> QWidget:
     """One point of a list: a bullet, and the words wrapping beside it."""
     row = QWidget()
     theme_manager.apply_style(row, "background: transparent; border: none;")
@@ -96,7 +97,7 @@ def _point(text: str, font, colour: str) -> QWidget:
     return row
 
 
-def _label(text: str, font, colour: str, *, wrap: bool = True) -> QLabel:
+def _label(text: str, font: QFont, colour: str, *, wrap: bool = True) -> QLabel:
     label = plain_label(text, wrap=wrap)
     label.setFont(font)
     theme_manager.apply_style(label, f"color: {colour}; background: transparent; border: none;")

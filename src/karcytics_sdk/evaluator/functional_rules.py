@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Iterator
+from typing import Any
 
 from . import catalog
 from .model import Finding, Severity
@@ -153,7 +154,7 @@ class _FileChecker(ast.NodeVisitor):
     def _is_qt(dotted: str) -> bool:
         return dotted.split(".")[0] in catalog.QT_BINDINGS
 
-    def _add(self, rule_id: str, node: ast.AST, message: str, **overrides) -> None:
+    def _add(self, rule_id: str, node: ast.AST, message: str, **overrides: Any) -> None:
         self.findings.append(
             make_finding(
                 rule_id,

@@ -1,9 +1,11 @@
 """`karcytics-sdk academy-export`: every Academy course in a repo as JSON (see academy/export.py)."""
 
+import argparse
+
 from karcytics_sdk.academy.export import main as export_main
 
 
-def setup_academy_parser(subparsers):
+def setup_academy_parser(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     p = subparsers.add_parser(
         "academy-export", help="Read every Academy course in a repository into JSON, without running it."
     )
@@ -14,6 +16,6 @@ def setup_academy_parser(subparsers):
     p.set_defaults(func=academy_export)
 
 
-def academy_export(args) -> bool:
+def academy_export(args: argparse.Namespace) -> bool:
     argv = [args.path, "--module", args.module, "--commit", args.commit] + (["--out", args.out] if args.out else [])
     return export_main(argv) == 0

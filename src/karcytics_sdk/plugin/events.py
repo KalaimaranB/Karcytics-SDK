@@ -68,7 +68,7 @@ class _EventBusProxy:
     def __init__(self) -> None:
         self._bus: _EventBus | None = None
 
-    def _get_bus(self):
+    def _get_bus(self) -> Any:
         if self._bus is None:
             # The first touch can come from a background thread (plugin code
             # loaded off the GUI thread); a bus owned by that thread would

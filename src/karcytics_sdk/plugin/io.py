@@ -177,11 +177,11 @@ class PluginConfig(PreferenceManagerProtocol):
         """Clear all config values (does not delete file until save())."""
         self.data.clear()
 
-    def __getitem__(self, key: str):
+    def __getitem__(self, key: str) -> Any:
         """Get value using dictionary syntax."""
         return self.data[key]
 
-    def __setitem__(self, key: str, value: Any):
+    def __setitem__(self, key: str, value: Any) -> None:
         """Set value using dictionary syntax."""
         self.data[key] = value
 

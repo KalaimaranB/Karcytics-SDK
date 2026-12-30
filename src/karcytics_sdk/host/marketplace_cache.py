@@ -9,7 +9,9 @@ import hashlib
 import logging
 import shutil
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +65,7 @@ class AssetVerificationError(Exception):
 class MarketplaceQueryService(IMarketplaceQueryService):
     """Concrete service for querying marketplace stubs and downloading assets securely."""
 
-    def __init__(self, downloader=None):
+    def __init__(self, downloader: Any = None) -> None:
         self.downloader = downloader or urllib.request.urlretrieve
 
     def fetch_plugin_details(self, plugin_id: str) -> dict:
@@ -132,7 +134,7 @@ class SandboxCacheService(ISandboxCacheService):
 class AssetVerifier(IAssetVerifier):
     """Concrete validator confirming cryptographic integrity of fetched assets."""
 
-    def __init__(self, on_tampered_callback=None):
+    def __init__(self, on_tampered_callback: Callable[..., Any] | None = None) -> None:
         self.on_tampered_callback = on_tampered_callback
 
     def verify_asset(self, file_path: Path, expected_hash: str) -> bool:

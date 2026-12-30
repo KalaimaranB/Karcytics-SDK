@@ -100,7 +100,7 @@ class GalacticCostume(CytoCostume):
 
 
 class MandalorianCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
@@ -227,10 +227,10 @@ class MandalorianCostume(CytoCostume):
 
 
 class TriStateCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
-        self.hat_group = None
-        self.lens_glow = None
+        self.hat_group: QGraphicsItemGroup | None = None
+        self.lens_glow: QGraphicsDropShadowEffect | None = None
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
         """Attach the fedora and magnifying-glass accessories to the cyto widget."""
@@ -342,10 +342,10 @@ class TriStateCostume(CytoCostume):
 
 
 class SubcavernCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
-        self.glow_effect = None
-        self.crystals = []
+        self.glow_effect: QGraphicsDropShadowEffect | None = None
+        self.crystals: list[QGraphicsPathItem] = []
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
         # Blaster pointing forward (horizontal)
@@ -474,9 +474,9 @@ class SubcavernCostume(CytoCostume):
 class FamilyGuyCostume(CytoCostume):
     """Quahog Static theme — a Stewie bonnet plus a chicken-fight boxing glove."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
-        self.glove_glow = None
+        self.glove_glow: QGraphicsDropShadowEffect | None = None
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
         """Attach a Stewie-style bonnet to the head and a boxing-glove prop to the right arm.
@@ -583,9 +583,9 @@ class FamilyGuyCostume(CytoCostume):
 
 
 class AvatarAangCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
-        self.swirl = None
+        self.swirl: QGraphicsEllipseItem | None = None
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
         """Attach the arrow, staff, glider wings, and animated airbending swirl to the widget.
@@ -688,7 +688,7 @@ class AvatarAangCostume(CytoCostume):
 
 
 class AvatarKorraCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
@@ -770,7 +770,7 @@ class AvatarKorraCostume(CytoCostume):
 
 
 class DefaultCostume(CytoCostume):
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
         self.medallion = None
 
@@ -864,9 +864,9 @@ class AccessibleCostume(CytoCostume):
     pattern Default's wand already established.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.items: list[QGraphicsItem] = []
-        self.eye_glow = None
+        self.eye_glow: QGraphicsDropShadowEffect | None = None
 
     def attach(self, cyto_widget: "CytoWidget") -> None:
         """Attach an eye-tipped pointer wand to the widget's right arm.

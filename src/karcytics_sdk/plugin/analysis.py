@@ -53,7 +53,7 @@ class AnalysisBase(ABC):
         self.signals = PluginSignals()
         self._is_cancelled = False
 
-    def cancel(self):
+    def cancel(self) -> None:
         """Request the analysis to stop."""
         self._is_cancelled = True
 
@@ -132,7 +132,7 @@ class AnalysisWorker(QObject):
         # Link the analyzer signals to our worker proxy signals
         self.analyzer.signals.analysis_progress.connect(self.progress.emit)
 
-    def cancel(self):
+    def cancel(self) -> None:
         """Request the worker to cancel the analysis."""
         self.analyzer.cancel()
 

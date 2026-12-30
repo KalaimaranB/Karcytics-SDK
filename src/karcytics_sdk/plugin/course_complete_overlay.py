@@ -11,7 +11,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -28,7 +28,7 @@ from .plugin_theme import Colors
 class HexagonBadge(QWidget):
     """Draws a sleek, glowing tech/biology hexagon badge."""
 
-    def __init__(self, size=80):
+    def __init__(self, size: int = 80) -> None:
         super().__init__()
         self.setFixedSize(size, size)
         self._glow = 0.0
@@ -42,16 +42,16 @@ class HexagonBadge(QWidget):
         self._anim.setLoopCount(-1)  # Infinite loop
         self._anim.start()
 
-    def _get_glow(self):
+    def _get_glow(self) -> float:
         return self._glow
 
-    def _set_glow(self, value):
+    def _set_glow(self, value: float) -> None:
         self._glow = value
         self.update()
 
     glow = Property(float, _get_glow, _set_glow)
 
-    def paintEvent(self, event):
+    def paintEvent(self, event: QPaintEvent) -> None:
         """Paint the badge as a glowing hexagonal network graphic."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -227,7 +227,7 @@ class CourseCompleteOverlay(QWidget):
 
         main_layout.addWidget(self._card)
 
-    def _update_bg(self):
+    def _update_bg(self) -> None:
         # Update node positions
         """Update the animated background node positions and schedule the overlay for repainting."""
         for n in self._nodes:
@@ -239,7 +239,7 @@ class CourseCompleteOverlay(QWidget):
                 n["vy"] *= -1
         self.update()
 
-    def paintEvent(self, event) -> None:
+    def paintEvent(self, event: QPaintEvent) -> None:
         """Paint the overlay with a translucent background and connected accent-colored nodes."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

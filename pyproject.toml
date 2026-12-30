@@ -151,32 +151,8 @@ convention = "google"
 python_version = "3.12"
 warn_return_any = false
 warn_unused_configs = true
-disallow_untyped_defs = false
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
 check_untyped_defs = true
 ignore_missing_imports = true
 files = "src"
-
-# Fully annotated. Add a module here once it is, so that it stays that way.
-[[tool.mypy.overrides]]
-module = [
-    "karcytics_sdk.cli.commands.scaffold",
-    "karcytics_sdk.cli.commands.scaffold_templates",
-    "karcytics_sdk.host.ai",
-    "karcytics_sdk.host.trust_manager",
-    "karcytics_sdk.host.trust_storage",
-    "karcytics_sdk.plugin.academy_driver",
-    "karcytics_sdk.plugin.agent",
-    "karcytics_sdk.plugin.agent_results",
-    "karcytics_sdk.plugin.app_identity",
-    "karcytics_sdk.plugin.combo_items",
-    "karcytics_sdk.plugin.components",
-    "karcytics_sdk.plugin.daemon",
-    "karcytics_sdk.plugin.draggable",
-    "karcytics_sdk.plugin.overlay_placement",
-    "karcytics_sdk.plugin.overlay_spotlight",
-    "karcytics_sdk.plugin.step_markup",
-    "karcytics_sdk.plugin.tutorial_overlay",
-    "karcytics_sdk.plugin.ui_daemon_runtime",
-]
-disallow_untyped_defs = true
-disallow_incomplete_defs = true

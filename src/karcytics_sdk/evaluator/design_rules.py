@@ -140,17 +140,10 @@ class _DesignChecker(ast.NodeVisitor):
         # same class reading them (`other._mask` in a tree node) is its own business.
         self._class_privates: list[set[str]] = []
 
-    def _add(self, rule_id: str, node: ast.AST, message: str, **extra) -> None:
-        self.findings.append(
-            make_finding(
-                rule_id,
-                self.source.rel,
-                message,
-                line=getattr(node, "lineno", None),
-                col=getattr(node, "col_offset", 0) + 1,
-                **extra,
-            )
-        )
+    def _add(self, rule_id: str, node: ast.AST, message: str, subject: str = "", metric: int | None = None) -> None:
+        line, col = getattr(node, "lineno", None), getattr(node, "col_offset", 0) + 1
+        found = make_finding(rule_id, self.source.rel, message, line=line, col=col, subject=subject, metric=metric)
+        self.findings.append(found)
 
     def run(self) -> list[Finding]:
         lines = len(self.source.lines)

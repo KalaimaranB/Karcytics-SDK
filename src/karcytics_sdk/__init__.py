@@ -6,11 +6,12 @@ Provides two main namespaces:
 """
 
 import importlib
+from typing import Any
 
 __all__ = ["plugin", "host", "interfaces"]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Import subpackages on first access.
 
     `plugin` pulls in PySide6 widgets, so importing it eagerly here would make

@@ -25,6 +25,7 @@ from pathlib import Path
 from PySide6 import QtCore
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtQuickWidgets import QQuickWidget
+from PySide6.QtWidgets import QWidget
 
 from .plugin_theme import Colors
 
@@ -44,7 +45,7 @@ class GalacticLoader(QQuickWidget):
     warp_out_finished = Signal()
     fade_out_finished = Signal()
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)

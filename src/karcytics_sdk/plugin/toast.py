@@ -99,7 +99,7 @@ class ToastNotification(QWidget):
         self.anim.setEasingCurve(QEasingCurve.Type.InOutQuad)
         self.anim.start()
 
-    def setup_ui(self, message: str, icon: str, color: str):
+    def setup_ui(self, message: str, icon: str, color: str) -> None:
         """Build the toast layout and display the message with an icon.
 
         Parameters:
@@ -152,7 +152,7 @@ class ToastNotification(QWidget):
         # Adjust size based on content
         self.adjustSize()
 
-    def fade_out(self):
+    def fade_out(self) -> None:
         """Fade out the toast notification and close it when the animation finishes."""
         self.timer.stop()  # guard against a second timeout while fading
         self.anim.setDirection(QPropertyAnimation.Direction.Backward)

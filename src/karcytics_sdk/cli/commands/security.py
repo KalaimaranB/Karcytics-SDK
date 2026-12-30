@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 from karcytics_sdk.host.sign_plugin import PluginSigner
 
 
-def setup_security_parser(subparsers):
+def setup_security_parser(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     # Command: init-identity
     init_parser = subparsers.add_parser("init-identity", help="Bootstrap a local developer or project identity.")
     init_parser.add_argument("--out", type=str, help="Custom directory to output keys (optional)")
@@ -57,7 +58,7 @@ def setup_security_parser(subparsers):
     delegate_parser.set_defaults(func=delegate_identity)
 
 
-def init_identity(args) -> bool:
+def init_identity(args: argparse.Namespace) -> bool:
     """Bootstrap a local developer or project identity."""
     out_path = Path(args.out) if hasattr(args, "out") and args.out else None
     signer = PluginSigner(out_path)
@@ -71,7 +72,7 @@ def init_identity(args) -> bool:
         return False
 
 
-def sign_plugin(args) -> bool:
+def sign_plugin(args: argparse.Namespace) -> bool:
     """Sign a plugin using the local developer identity."""
     signer = PluginSigner()
     try:
@@ -82,7 +83,7 @@ def sign_plugin(args) -> bool:
         return False
 
 
-def verify_ledger(args) -> bool:
+def verify_ledger(args: argparse.Namespace) -> bool:
     """Check that security.json still matches the working tree, without signing.
 
     Read-only counterpart to `sign` — mirrors the hashing PluginSigner.sign_plugin
@@ -138,7 +139,7 @@ def verify_ledger(args) -> bool:
     return True
 
 
-def project_sign_plugin(args) -> bool:
+def project_sign_plugin(args: argparse.Namespace) -> bool:
     """Co-sign a plugin's security ledger as the institutional Project CI runner."""
     import os
 
@@ -156,7 +157,7 @@ def project_sign_plugin(args) -> bool:
         return False
 
 
-def delegate_identity(args) -> bool:
+def delegate_identity(args: argparse.Namespace) -> bool:
     """Delegate identity to another researcher's public key."""
     signer = PluginSigner()
     try:
@@ -168,7 +169,7 @@ def delegate_identity(args) -> bool:
         return False
 
 
-def print_registry_entry(args) -> bool:
+def print_registry_entry(args: argparse.Namespace) -> bool:
     """Export the JSON snippet for the central registry."""
     signer = PluginSigner()
     try:

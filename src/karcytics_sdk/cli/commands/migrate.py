@@ -1,15 +1,16 @@
+import argparse
 import json
 from pathlib import Path
 
 
-def setup_migrate_parser(subparsers):
+def setup_migrate_parser(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     # Command: migrate
     migrate_parser = subparsers.add_parser("migrate", help="Migrate a legacy plugin to the new architecture.")
     migrate_parser.add_argument("plugin_dir", type=str, help="Path to the plugin directory.")
     migrate_parser.set_defaults(func=migrate_plugin)
 
 
-def migrate_plugin(args) -> bool:  # noqa: C901 - one migration step after another, in order
+def migrate_plugin(args: argparse.Namespace) -> bool:  # noqa: C901 - one migration step after another, in order
     """Migrate a legacy plugin to the new architecture (pyproject.toml, src/ layout)."""
     print(f"Migrating legacy plugin at {args.plugin_dir} to new SDK architecture...")
 

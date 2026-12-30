@@ -25,6 +25,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QWidget
 
 from .signals import move_to_gui_thread
 
@@ -145,7 +146,7 @@ class DynamicColors:
     _mode = "dark"
 
     @classmethod
-    def set_theme(cls, theme_name: str):
+    def set_theme(cls, theme_name: str) -> None:
         cls._mode = "light" if "light" in theme_name.lower() else "dark"
         palette = cls.LIGHT if cls._mode == "light" else cls.DARK
         for k, v in palette.items():
@@ -175,7 +176,7 @@ class DynamicColors:
 
 
 class _ColorsProxy:
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         if "karcytics.ui.theme" in sys.modules:
             return getattr(sys.modules["karcytics.ui.theme"].Colors, name)
         try:
@@ -185,7 +186,7 @@ class _ColorsProxy:
                 f"Colors has no {name!r}: neither the Hub's theme nor the SDK palette has it"
             ) from None
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         if name.startswith("_"):
             super().__setattr__(name, value)
         elif "karcytics.ui.theme" in sys.modules:
@@ -219,23 +220,23 @@ class _Fonts:
     FAMILY_MONO = "Monaco, 'Courier New', monospace"
 
     @property
-    def H1(self):
+    def H1(self) -> QFont:
         return QFont(self.FAMILY_HEADINGS, self.SIZE_XLARGE, QFont.Weight.Bold)
 
     @property
-    def H2(self):
+    def H2(self) -> QFont:
         return QFont(self.FAMILY_HEADINGS, self.SIZE_LARGE, QFont.Weight.Bold)
 
     @property
-    def H3(self):
+    def H3(self) -> QFont:
         return QFont(self.FAMILY_HEADINGS, self.SIZE_NORMAL, QFont.Weight.Bold)
 
     @property
-    def BODY(self):
+    def BODY(self) -> QFont:
         return QFont(self.FAMILY_UI, self.SIZE_NORMAL)
 
     @property
-    def CAPTION(self):
+    def CAPTION(self) -> QFont:
         return QFont(self.FAMILY_UI, self.SIZE_SMALL)
 
 
@@ -247,7 +248,7 @@ Fonts = _Fonts()
 class _ThemeManagerProxy(QObject):
     theme_changed = Signal()
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._local_theme_name = "Karcytics Default"
         self._dynamic_widgets: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
@@ -262,7 +263,7 @@ class _ThemeManagerProxy(QObject):
         """The name ``subscribe`` had before 3.4.0, kept for plugins built against it."""
         self.subscribe(slot)
 
-    def set_theme(self, theme_name: str):
+    def set_theme(self, theme_name: str) -> None:
         DynamicColors.set_theme(theme_name)
         self._local_theme_name = theme_name
         # As on a Hub push (ui_daemon_runtime): refill the tracked styles, then tell listeners.
@@ -286,7 +287,7 @@ class _ThemeManagerProxy(QObject):
             return sys.modules["karcytics.ui.theme"].theme_manager.current_theme_name
         return self._local_theme_name
 
-    def apply_style(self, widget, style_template: str) -> None:
+    def apply_style(self, widget: QWidget, style_template: str) -> None:
         """Applies a dynamic stylesheet to a widget and tracks it for future
         theme changes — same contract as the Hub's real
         `ThemeManager.apply_style()`, so widgets shared between both
@@ -295,7 +296,7 @@ class _ThemeManagerProxy(QObject):
         self._dynamic_widgets[widget] = style_template
         self._set_widget_style(widget, style_template)
 
-    def _set_widget_style(self, widget, style_template: str) -> None:
+    def _set_widget_style(self, widget: QWidget, style_template: str) -> None:
         if "karcytics.ui.theme" in sys.modules:
             colors_cls = sys.modules["karcytics.ui.theme"].Colors
         else:

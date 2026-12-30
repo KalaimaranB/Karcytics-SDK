@@ -9,7 +9,7 @@ from karcytics_sdk.plugin.plugin_theme import resolve_theme
 class _HelpPopup(QWidget):
     """Rich popup for help buttons."""
 
-    def __init__(self, text: str, title: str = "", parent=None):
+    def __init__(self, text: str, title: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         Colors, Fonts, _ = resolve_theme()
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -53,7 +53,7 @@ class _HelpPopup(QWidget):
 class BioHelpButton(QPushButton):
     """Small help (?) button that shows a rich popup dialog on click."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("?", parent)
         self.setObjectName("BioHelpButton")
         self.setCursor(Qt.CursorShape.PointingHandCursor)

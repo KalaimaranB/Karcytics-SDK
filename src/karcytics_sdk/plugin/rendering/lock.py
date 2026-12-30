@@ -54,7 +54,7 @@ class RasterLock:
         self._lock.acquire()
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(self, *exc: object) -> None:
         self._lock.release()
 
     def try_run(

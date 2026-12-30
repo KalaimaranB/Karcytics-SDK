@@ -1,7 +1,6 @@
 """Base plugin class for Karcytics SDK.
 
-Provides the main PluginBase class that all plugins should inherit from,
-with integrated state management and undo/redo support.
+PluginBase, which every plugin's panel inherits, with its state and undo/redo.
 """
 
 from __future__ import annotations
@@ -11,6 +10,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QWidget
 
 from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
@@ -185,7 +185,7 @@ class PluginBase(QWidget):
         """Subscribe to an event on the Central Event Bus."""
         CentralEventBus.subscribe(topic, callback)
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         """Proxy signal access to self.signals for convenience.
 
         Allows using `self.state_changed.emit()` instead of
@@ -605,7 +605,7 @@ class PluginBase(QWidget):
                 child.setStyleSheet(child.styleSheet())
             child.update()
 
-    def closeEvent(self, event):
+    def closeEvent(self, event: QCloseEvent) -> None:
         """Triggers automatic cleanup when the plugin widget is closed."""
         self.cleanup()
         super().closeEvent(event)
@@ -621,6 +621,6 @@ class PluginBase(QWidget):
         return self.plugin_id
 
     @classmethod
-    def get_panel_class(cls):
+    def get_panel_class(cls) -> type:
         """Standard protocol requirement: return the class itself."""
         return cls

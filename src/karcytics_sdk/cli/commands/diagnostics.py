@@ -1,7 +1,11 @@
+import argparse
+from pathlib import Path
+from typing import Any
+
 from karcytics_sdk.evaluator.baseline import BASELINE_FILE
 
 
-def setup_diagnostics_parser(subparsers):
+def setup_diagnostics_parser(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     # Command: sbom
     sbom_parser = subparsers.add_parser("sbom", help="Generates and prints the SBOM in the specified format.")
     sbom_parser.add_argument(
@@ -65,7 +69,7 @@ def setup_diagnostics_parser(subparsers):
     doctor_parser.set_defaults(func=doctor_plugin)
 
 
-def generate_sbom(args) -> bool:
+def generate_sbom(args: argparse.Namespace) -> bool:
     """Generates and prints the SBOM in the specified format."""
     try:
         import importlib
@@ -83,7 +87,7 @@ def generate_sbom(args) -> bool:
         return False
 
 
-def evaluate_plugin(args) -> bool:
+def evaluate_plugin(args: argparse.Namespace) -> bool:
     """Perform comprehensive CLI evaluation of a plugin."""
     import logging
     import sys
@@ -135,7 +139,7 @@ def _hook_files(stdin_text: str) -> list[str]:
     return [path] if isinstance(path, str) and path.endswith(".py") else []
 
 
-def _load_baseline(root, baseline_arg: str | None, writing: bool):
+def _load_baseline(root: Path, baseline_arg: str | None, writing: bool) -> Any:
     """(path, recorded counts) for `--baseline`; raises FileNotFoundError when it must exist."""
     from karcytics_sdk.evaluator import baseline as baseline_mod
 
@@ -153,7 +157,7 @@ def _load_baseline(root, baseline_arg: str | None, writing: bool):
     raise FileNotFoundError(f"baseline '{path}' not found (create it with --update-baseline)")
 
 
-def _write_baseline(path, report, recorded, reset: bool) -> None:
+def _write_baseline(path: Path, report: Any, recorded: Any, reset: bool) -> None:
     """Tighten the recorded baseline to `report`, or rewrite it when `reset` (or missing)."""
     from karcytics_sdk.evaluator import baseline as baseline_mod
 
@@ -167,7 +171,7 @@ def _write_baseline(path, report, recorded, reset: bool) -> None:
     print(f"Baseline written to {path}.")
 
 
-def _fail_hook(report) -> None:
+def _fail_hook(report: Any) -> None:
     import sys
 
     from karcytics_sdk.evaluator import render_text
@@ -181,7 +185,7 @@ def _fail_hook(report) -> None:
     sys.exit(2)
 
 
-def _baseline_arg(args, hook: bool) -> str | None:
+def _baseline_arg(args: argparse.Namespace, hook: bool) -> str | None:
     """The baseline path to use: as given, implied by writing one, or the repo's own in a hook."""
     baseline_arg = getattr(args, "baseline", None)
     if baseline_arg is None and (getattr(args, "update_baseline", False) or getattr(args, "reset_baseline", False)):
@@ -191,7 +195,7 @@ def _baseline_arg(args, hook: bool) -> str | None:
     return baseline_arg
 
 
-def doctor_plugin(args) -> bool:
+def doctor_plugin(args: argparse.Namespace) -> bool:
     """Statically evaluate a repo against SDK conventions. Returns False if the run fails."""
     import os
     import sys
