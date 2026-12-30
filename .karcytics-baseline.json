@@ -92,7 +92,7 @@
       "KS360": 10
     },
     "src/karcytics_sdk/plugin/components.py": {
-      "KS300": 1013,
+      "KS300": 966,
       "KS302:apply_global_sdk_styles": 91,
       "KS360": 9
     },

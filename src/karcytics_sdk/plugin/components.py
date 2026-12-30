@@ -5,7 +5,7 @@ and maintain visual consistency across all plugins.
 """
 
 import os
-from collections.abc import Sequence
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -31,13 +31,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from karcytics_sdk.plugin.combo_items import repopulate_combo  # noqa: F401 - re-exported from its old home
 from karcytics_sdk.plugin.help_button import BioHelpButton  # noqa: F401 - re-exported from its old home
 from karcytics_sdk.plugin.plugin_theme import resolve_theme
 
 Colors, Fonts, theme_manager = resolve_theme()
 
 
-def _connect_theme_signal(callback):
+def _connect_theme_signal(callback: Callable[[], None]) -> None:
     global Colors, Fonts, theme_manager
     Colors, Fonts, theme_manager = resolve_theme()
     theme_manager.theme_changed.connect(callback)
@@ -157,7 +158,9 @@ class BioButton(QPushButton):
     a dialog's full-size button.
     """
 
-    def __init__(self, text: str, variant: str = "primary", parent=None, *, compact: bool = False):
+    def __init__(
+        self, text: str, variant: str = "primary", parent: QWidget | None = None, *, compact: bool = False
+    ) -> None:
         super().__init__(text, parent)
         self.setObjectName(f"BioButton_{variant}")
         self.variant = variant
@@ -258,21 +261,21 @@ def _compact_button_css(variant: str, colors: Any, fonts: Any) -> str:
 class PrimaryButton(BioButton):
     """Primary action button using accent color (backwards compatible)."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, variant="primary", parent=parent)
 
 
 class SecondaryButton(BioButton):
     """Secondary/outline button for non-critical actions (backwards compatible)."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, variant="secondary", parent=parent)
 
 
 class DangerButton(BioButton):
     """Destructive action button for delete/remove operations (backwards compatible)."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, variant="danger", parent=parent)
 
 
@@ -295,7 +298,7 @@ class AcademyButton(BioButton):
     button is constructed.
     """
 
-    def __init__(self, panel: QWidget, parent=None):
+    def __init__(self, panel: QWidget, parent: QWidget | None = None) -> None:
         super().__init__("🎓 Karcytics Academy", variant="primary", parent=parent)
         self._panel = panel
         self.setObjectName("btn_academy")
@@ -312,7 +315,7 @@ class AcademyButton(BioButton):
 class BioToggleButton(QPushButton):
     """A button that handles active/inactive state natively."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setObjectName("BioToggleButton")
         self.setCheckable(True)
@@ -364,21 +367,21 @@ class BioToggleButton(QPushButton):
 class BioRunButton(PrimaryButton):
     """Pre-configured action button for starting tasks."""
 
-    def __init__(self, text: str = "🧬 Run", parent=None):
+    def __init__(self, text: str = "🧬 Run", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
 
 
 class BioCancelButton(SecondaryButton):
     """Pre-configured action button for cancelling tasks."""
 
-    def __init__(self, text: str = "⏹ Cancel", parent=None):
+    def __init__(self, text: str = "⏹ Cancel", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
 
 
 class ModuleCard(QFrame):
     """Standardized, interactive card for lists and grids."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setObjectName("BioCard")
@@ -407,7 +410,7 @@ class ModuleCard(QFrame):
 class HeaderLabel(QLabel):
     """Standardized H1 header label."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setWordWrap(True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -427,7 +430,7 @@ BioHeaderLabel = HeaderLabel
 class SubtitleLabel(QLabel):
     """Standardized subtitle/secondary header label."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setWordWrap(True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -439,7 +442,7 @@ class SubtitleLabel(QLabel):
 class BioCaptionLabel(QLabel):
     """For educational text or hints."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setWordWrap(True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -455,7 +458,7 @@ class BioCaptionLabel(QLabel):
 class BioSectionLabel(QLabel):
     """A small bold heading over a group of controls, e.g. in a tab's sidebar."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         _connect_theme_signal(self._apply_theme_styles)
 
@@ -466,7 +469,7 @@ class BioSectionLabel(QLabel):
 class BioStatusLabel(QLabel):
     """Standardized italicized status text."""
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setWordWrap(True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -483,7 +486,7 @@ class BioComboBox(QComboBox):
     population names where a truncated label is ambiguous.
     """
 
-    def __init__(self, parent=None, *, fit_contents: bool = False):
+    def __init__(self, parent: QWidget | None = None, *, fit_contents: bool = False) -> None:
         super().__init__(parent)
         self._fit_contents = fit_contents
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -560,62 +563,10 @@ class BioComboBox(QComboBox):
         """)
 
 
-_KEEP_SELECTION = object()
-
-
-def repopulate_combo(
-    combo: QComboBox,
-    items: Sequence[tuple[str, Any]],
-    *,
-    restore_data: Any = _KEEP_SELECTION,
-) -> None:
-    """Rebuild a combo box's items and restore a selection, without spurious signals.
-
-    Replaces the repeated ``blockSignals(True)`` / ``clear()`` / ``addItem()``
-    loop / ``findData`` restore / ``blockSignals(False)`` dance that tends to
-    get duplicated at every combo-populate call site across plugins. No-ops
-    entirely (touches the combo not at all) when both the item set and the
-    resolved selection already match what's there — the common case where an
-    unrelated refresh (e.g. a tab switch) re-triggers a combo populate call
-    with nothing to actually change.
-
-    Args:
-        combo: The QComboBox to repopulate.
-        items: Ordered (label, data) pairs for every item to show.
-        restore_data: The `data` value to reselect if still present in
-            `items` after rebuilding — typically the combo's own
-            `currentData()` captured before calling this. `None` is a value
-            like any other (an "All events" item often carries it). Leave it
-            out to keep the index wherever `clear()`/`addItem()` land it.
-
-    Returns:
-        None.
-    """
-    items = list(items)
-    current = [(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())]
-    items_unchanged = current == items
-    keep = restore_data is _KEEP_SELECTION
-    selection_already_right = keep or combo.currentData() == restore_data
-
-    if items_unchanged and selection_already_right:
-        return
-
-    combo.blockSignals(True)
-    if not items_unchanged:
-        combo.clear()
-        for label, data in items:
-            combo.addItem(label, data)
-    if not keep:
-        idx = combo.findData(restore_data)
-        if idx >= 0:
-            combo.setCurrentIndex(idx)
-    combo.blockSignals(False)
-
-
 class BioSpinBox(QSpinBox):
     """Standardized numeric input."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -636,7 +587,7 @@ class BioSpinBox(QSpinBox):
 class BioDoubleSpinBox(QDoubleSpinBox):
     """Standardized floating point input."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -657,7 +608,7 @@ class BioDoubleSpinBox(QDoubleSpinBox):
 class BioLineEdit(QLineEdit):
     """Standardized text input."""
 
-    def __init__(self, text: str = "", parent=None):
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         _connect_theme_signal(self._apply_theme_styles)
 
@@ -677,7 +628,7 @@ class BioLineEdit(QLineEdit):
 class BioListWidget(QListWidget):
     """Standardized list widget."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -722,7 +673,7 @@ class BioListWidget(QListWidget):
 class BioTableWidget(QTableWidget):
     """Standardized table widget."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _connect_theme_signal(self._apply_theme_styles)
@@ -751,7 +702,7 @@ class BioTableWidget(QTableWidget):
 class BioSplitter(QSplitter):
     """Standardized splitter."""
 
-    def __init__(self, orientation=Qt.Orientation.Horizontal, parent=None):
+    def __init__(self, orientation: Qt.Orientation = Qt.Orientation.Horizontal, parent: QWidget | None = None) -> None:
         super().__init__(orientation, parent)
         _connect_theme_signal(self._apply_theme_styles)
 
@@ -766,7 +717,7 @@ class BioSplitter(QSplitter):
 class BioScrollArea(QScrollArea):
     """Standardized scroll area with transparent background."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWidgetResizable(True)
@@ -784,7 +735,9 @@ class BioScrollArea(QScrollArea):
 class BioProgressDialog(QProgressDialog):
     """Standardized progress dialog."""
 
-    def __init__(self, labelText: str, cancelButtonText: str, minimum: int, maximum: int, parent=None):
+    def __init__(
+        self, labelText: str, cancelButtonText: str, minimum: int, maximum: int, parent: QWidget | None = None
+    ) -> None:
         super().__init__(labelText, cancelButtonText, minimum, maximum, parent)
         _connect_theme_signal(self._apply_theme_styles)
 
@@ -845,8 +798,8 @@ class BioFooter(QWidget):
         self,
         initial_text: str = "Welcome to Karcytics — choose a module to begin",
         copyright_text: str = "© Kalaimaran Balasothy",
-        parent=None,
-    ):
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedHeight(30)
@@ -890,7 +843,7 @@ class BioFooter(QWidget):
 class BioMenu(QMenu):
     """Standardized themed context menu."""
 
-    def __init__(self, parent=None, title: str | None = None):
+    def __init__(self, parent: QWidget | None = None, title: str | None = None) -> None:
         if title:
             super().__init__(title, parent)
         else:
@@ -936,7 +889,7 @@ class WorkspaceSaveButton(QToolButton):
     save_requested = Signal()
     update_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("WorkspaceSaveButton")
         self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -957,17 +910,17 @@ class WorkspaceSaveButton(QToolButton):
         _connect_theme_signal(self._apply_theme_styles)
         self.set_dirty(False)
 
-    def _on_main_click(self):
+    def _on_main_click(self) -> None:
         if self._has_workflow:
             self.update_requested.emit()
         else:
             self.save_requested.emit()
 
-    def set_workflow_active(self, active: bool):
+    def set_workflow_active(self, active: bool) -> None:
         """Set whether there is currently an active workflow loaded or saved."""
         self._has_workflow = active
 
-    def set_dirty(self, dirty: bool):
+    def set_dirty(self, dirty: bool) -> None:
         self._is_dirty = dirty
         if dirty:
             self.setText("⚠️ Save Workspace")

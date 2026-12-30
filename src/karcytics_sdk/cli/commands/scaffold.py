@@ -4,7 +4,7 @@ from pathlib import Path
 from . import scaffold_templates as templates
 
 
-def setup_scaffold_parser(subparsers):
+def setup_scaffold_parser(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     # Command: create-manifest
     manifest_parser = subparsers.add_parser("create-manifest", help="Bootstraps a fresh manifest.json for a plugin.")
     manifest_parser.add_argument("plugin_dir", type=str, help="Path to the plugin directory.")
@@ -25,7 +25,7 @@ def setup_scaffold_parser(subparsers):
     init_parser.set_defaults(func=init_plugin)
 
 
-def create_manifest(args) -> bool:
+def create_manifest(args: argparse.Namespace) -> bool:
     """Interactive/Scriptable bootstrapping for a pyproject.toml config."""
     p_dir = Path(args.plugin_dir)
     p_dir.mkdir(parents=True, exist_ok=True)
@@ -48,7 +48,7 @@ def create_manifest(args) -> bool:
     return True
 
 
-def bootstrap_plugin(args) -> bool:
+def bootstrap_plugin(args: argparse.Namespace) -> bool:
     """Create a complete boilerplate plugin skeleton with documentation and source template."""
     p_dir = Path(args.plugin_dir)
     p_dir.mkdir(parents=True, exist_ok=True)
@@ -105,7 +105,7 @@ def bootstrap_plugin(args) -> bool:
     return True
 
 
-def init_plugin(args) -> bool:
+def init_plugin(args: argparse.Namespace) -> bool:
     """Scaffold a fresh plugin repository with src/ layout and plugin.toml."""
     print(f"Scaffolding new plugin '{args.plugin_name}' with karcytics-sdk init...")
     print("Note: Scaffolded for Phase 1.")

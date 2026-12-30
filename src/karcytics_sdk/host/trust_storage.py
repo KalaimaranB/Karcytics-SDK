@@ -39,7 +39,7 @@ class TrustCache:
             logger.warning(f"Failed to load trust cache: {e}. Starting fresh.")
             return {}
 
-    def _save(self):
+    def _save(self) -> None:
         """Save cache to disk."""
         try:
             with open(self.cache_file, "w") as f:
@@ -66,7 +66,7 @@ class TrustCache:
         current_mtime = self._get_directory_mtime(plugin_path)
         return current_mtime == cached_info.get("last_mtime")
 
-    def mark_as_trusted(self, plugin_path: Path, trust_path: list | None = None):
+    def mark_as_trusted(self, plugin_path: Path, trust_path: list | None = None) -> None:
         """Updates the cache with a newly verified plugin state."""
         plugin_id = plugin_path.name
         self.data[plugin_id] = {
@@ -95,7 +95,7 @@ class TrustCache:
                     continue
         return max_mtime
 
-    def clear(self):
+    def clear(self) -> None:
         """Evict all trust records."""
         self.data = {}
         self._save()

@@ -118,7 +118,7 @@ class TrustManager:
         self.overrides = LocalTrustRegistry()
         self._cache: TrustCache | None = None
 
-    def _load_all_roots(self):
+    def _load_all_roots(self) -> None:
         """Load all trusted root keys including those in ~/.karcytics/trusted_roots/."""
         self.trusted_roots = []
         if self.primary_root:
@@ -177,7 +177,7 @@ class TrustManager:
             logger.error(f"Failed to manually trust developer {developer_name}: {e}")
             return False
 
-    def _get_cache(self):
+    def _get_cache(self) -> "TrustCache | None":
         """The verification record, for the Hub (`trust_module`). Verifying doesn't use it."""
         if self._cache is None:
             try:

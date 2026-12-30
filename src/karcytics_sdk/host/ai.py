@@ -367,7 +367,7 @@ class AIAssistant:
 
         discovered_files: list[tuple[Path, str]] = []  # List of (Path, type)
 
-        def find_docs(directory: Path, doc_type: str):
+        def find_docs(directory: Path, doc_type: str) -> None:
             if not directory.exists():
                 return
             for filepath in directory.rglob("*.md"):

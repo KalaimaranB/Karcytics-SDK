@@ -25,7 +25,7 @@ moves back into an unclamped region.
 from typing import Protocol
 
 from PySide6.QtCore import QPoint, Qt, SignalInstance
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QMouseEvent
 from PySide6.QtWidgets import QWidget
 
 
@@ -64,7 +64,7 @@ class DraggableMixin:
         self._drag_start_pos = QPoint()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
-    def _handle_drag_press(self: _DragHost, event) -> bool:
+    def _handle_drag_press(self: _DragHost, event: QMouseEvent) -> bool:
         if event.button() != Qt.MouseButton.LeftButton:
             return False
         self._drag_active = True
@@ -74,7 +74,7 @@ class DraggableMixin:
         self.drag_started.emit()
         return True
 
-    def _handle_drag_move(self: _DragHost, event) -> bool:
+    def _handle_drag_move(self: _DragHost, event: QMouseEvent) -> bool:
         if not self._drag_active:
             return False
         # `event.position()` is in THIS widget's local coordinates, which
@@ -103,7 +103,7 @@ class DraggableMixin:
         self.dragged_by.emit(new_pos - self._drag_start_pos)
         return True
 
-    def _handle_drag_release(self: _DragHost, event) -> bool:
+    def _handle_drag_release(self: _DragHost, event: QMouseEvent) -> bool:
         if not self._drag_active:
             return False
         self._drag_active = False

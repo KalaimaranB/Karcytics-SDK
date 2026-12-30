@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QPainter
+from PySide6.QtGui import QDesktopServices, QMouseEvent, QPainter, QPaintEvent, QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QGridLayout,
@@ -88,15 +88,15 @@ class _DraggableBubble(QWidget, DraggableMixin):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._init_draggable()
 
-    def mousePressEvent(self, event) -> None:
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_press(event):
             super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_move(event):
             super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if not self._handle_drag_release(event):
             super().mouseReleaseEvent(event)
 
@@ -198,7 +198,7 @@ class TutorialOverlay(QWidget):
         else:
             self.hide()
 
-    def _cleanup(self, *args) -> None:
+    def _cleanup(self, *args: object) -> None:
         """Unsubscribe from event bus when the C++ object is deleted."""
         self._event_bus.unsubscribe(ACADEMY_STEP_CHANGED, self._render_step_cb)
         self._event_bus.unsubscribe(ACADEMY_SUBTASK_COMPLETED, self._on_subtask_cb)
@@ -918,7 +918,7 @@ class TutorialOverlay(QWidget):
 
     # ── Input Events ──────────────────────────────────────────────────────────
 
-    def wheelEvent(self, event) -> None:
+    def wheelEvent(self, event: QWheelEvent) -> None:
         """Forwards scrolling to `self._scroll_target` when the current step
         allows it (e.g. a sidebar the spotlighted control lives in, so a
         target below the fold on a small screen can still be scrolled to).
@@ -944,7 +944,7 @@ class TutorialOverlay(QWidget):
 
     # ── Painting & masking ────────────────────────────────────────────────────
 
-    def paintEvent(self, event) -> None:
+    def paintEvent(self, event: QPaintEvent) -> None:
         """Paints the dimmed overlay and spotlight borders around target regions."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -960,7 +960,7 @@ class TutorialOverlay(QWidget):
             paint_dim(painter, self.rect(), holes)
         painter.end()
 
-    def resizeEvent(self, event) -> None:
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._update_mask()
         self._center_completion_container()
