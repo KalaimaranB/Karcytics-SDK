@@ -6,6 +6,11 @@ import pytest
 # Force Qt to render offscreen (requires no visible monitor display)
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
+# In a linked worktree git runs the commit hook with GIT_DIR set, and these tests run in that hook.
+# Their own `git init` and `git config` in a temporary folder would then change this repository.
+for _name in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[_name]
+
 # Global QApplication instance to prevent GC cleanup mid-session
 _qapp = None
 
