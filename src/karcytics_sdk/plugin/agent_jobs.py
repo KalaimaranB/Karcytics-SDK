@@ -25,6 +25,7 @@ from any thread. A module whose user cancels in the window calls
 from __future__ import annotations
 
 import itertools
+import logging
 import threading
 import time
 from collections import OrderedDict
@@ -40,6 +41,8 @@ KEEP_FINISHED = 20
 # What get_job suggests between polls while a job runs.
 POLL_AFTER_S = 5
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class AgentJob:
@@ -53,9 +56,11 @@ class AgentJob:
     message: str = ""
     result: Any = None
     error: str = ""
+    changes: bool = False  # whether the run alters the analysis, for what the window shows
     _cancellers: list[Callable[[], Any]] = field(default_factory=list, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _ended_at: float | None = field(default=None, repr=False)
+    _moved: Callable[[AgentJob], None] | None = field(default=None, repr=False)
 
     def started(self) -> dict[str, Any]:
         """What a compute handler returns: the job id and how to follow it."""
@@ -109,7 +114,17 @@ class AgentJob:
             self._ended_at = time.monotonic()
             if status == DONE:
                 self.fraction = 1.0
-            return True
+        self._tell()
+        return True
+
+    def _tell(self) -> None:
+        """Say that this job started or ended, so the window can show it while it runs."""
+        if self._moved is None:
+            return
+        try:
+            self._moved(self)
+        except Exception:  # an indicator's fault must never stop the work it indicates
+            logger.warning("An assistant job watcher failed.", exc_info=True)
 
     def report(self) -> dict[str, Any]:
         """The job's state as get_job shows it, without the result itself."""
@@ -139,13 +154,31 @@ class AgentJobs:
         self._jobs: OrderedDict[str, AgentJob] = OrderedDict()
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
+        self._watchers: list[Callable[[AgentJob], None]] = []
 
-    def create(self, title: str) -> AgentJob:
+    def watching(self, watcher: Callable[[AgentJob], None]) -> None:
+        """Be told when a job starts and when it ends, on the thread that did it.
+
+        A long action is two moments to an onlooker: the call, which is over in a
+        millisecond because it only starts the work, and the work, which is the part worth
+        showing. Without this an indicator goes dark exactly when the run begins.
+        """
+        self._watchers.append(watcher)
+
+    def create(self, title: str, changes: bool = False) -> AgentJob:
         with self._lock:
-            job = AgentJob(f"job{next(self._ids)}", title)
+            job = AgentJob(f"job{next(self._ids)}", title, changes=changes, _moved=self._moved)
             self._jobs[job.job_id] = job
             self._forget_old()
-            return job
+        self._moved(job)
+        return job
+
+    def _moved(self, job: AgentJob) -> None:
+        for watcher in list(self._watchers):
+            try:
+                watcher(job)
+            except Exception:  # one indicator's fault must not silence the others
+                logger.warning("An assistant job watcher failed.", exc_info=True)
 
     def get(self, job_id: str) -> AgentJob | None:
         with self._lock:
@@ -157,6 +190,7 @@ class AgentJobs:
             return [j for j in self._jobs.values() if j.status == RUNNING]
 
     def _forget_old(self) -> None:
+        """Drop the oldest finished jobs; the running ones are never forgotten."""
         finished = [i for i, j in self._jobs.items() if j.status in FINISHED]
         for job_id in finished[: max(0, len(finished) - KEEP_FINISHED)]:
             del self._jobs[job_id]

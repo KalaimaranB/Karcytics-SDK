@@ -9,7 +9,13 @@ A module teaches through the Academy: **courses** walk the learner through steps
 ```python
 from karcytics_sdk.academy.roadmaps import Needs, Node, Roadmap, Stage, write_manifest
 
-trunk = Stage("trunk", "Fundamentals", kind="trunk", icon="foundation", nodes=(Node("course_1", "Basics", short="Basics", icon="lens"),))
+trunk = Stage(
+    "trunk",
+    "Fundamentals",
+    kind="trunk",
+    icon="foundation",
+    nodes=(Node("course_1", "Basics", short="Basics", icon="lens"),),
+)
 track = Stage(
     "conventional",
     "Conventional",
@@ -56,9 +62,10 @@ A course can have short films to watch before it (`karcytics_sdk.academy.videos`
 ```python
 from karcytics_sdk.academy.videos import Video
 
-Node("flow_course_1_fundamentals", videos=(
-    Video("flow_video_cytometer", "How a cytometer sees a cell", 6, "videos/VideoA.qml"),
-))
+Node(
+    "flow_course_1_fundamentals",
+    videos=(Video("flow_video_cytometer", "How a cytometer sees a cell", 6, "videos/VideoA.qml"),),
+)
 ```
 
 - A video is an animated QML scene, not a movie file, so it is small: `scene` is its `.qml` file, relative to the manifest's folder, and must stay inside it. Beside it, by the same stem: the narration (`VideoA.m4a`), the timeline (`VideoA.timeline.json`, given to the scene as its `tl` property) and the captions (`VideoA.vtt`).
@@ -87,7 +94,12 @@ CHALLENGE = Challenge(
     brief="A collaborator swears there is a rare population in these files...",
     datasets=["academy-lsr2"],
     tasks=[
-        ChallengeTask("share", "What share of live cells is it?", NumberInBand(0.4, 1.2, "%"), hints=["Look past the lymphocyte gate."]),
+        ChallengeTask(
+            "share",
+            "What share of live cells is it?",
+            NumberInBand(0.4, 1.2, "%"),
+            hints=["Look past the lymphocyte gate."],
+        ),
         ChallengeTask("marker", "Which marker gives it away?", ChoiceAnswer(("CD3", "CD56", "CD19"), frozenset({1}))),
     ],
 )

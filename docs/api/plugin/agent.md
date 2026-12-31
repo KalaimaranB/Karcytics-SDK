@@ -53,8 +53,10 @@ actions = AgentActions(guide="Plot a population first, then gate on that plot's 
 actions.group("gating", "Gating", "Draw, edit and remove gates.")
 actions.group("samples", "Samples", "Keywords, groups and roles.", default=ON_REQUEST)
 
+
 @actions.action(kind=VIEW, sends=[NAMES])
 def show_plot(sample, population): ...
+
 
 @actions.action(
     group="gating",
@@ -105,12 +107,12 @@ one call.
 def run_clustering(ctx, population: str):
     """Cluster a population in the background."""
     job = ctx.jobs.create(f"Clustering {population}")
-    worker = service.start(population)          # the same worker the window's button uses
-    worker.progress.connect(job.progress)       # job.progress(fraction, message), any thread
+    worker = service.start(population)  # the same worker the window's button uses
+    worker.progress.connect(job.progress)  # job.progress(fraction, message), any thread
     worker.finished.connect(lambda r: job.finish(summarise(r)))
     worker.failed.connect(job.fail)
     job.on_cancel(worker.cancel)
-    return job.started()                        # {"job_id": ..., "how_to_read": ...}
+    return job.started()  # {"job_id": ..., "how_to_read": ...}
 ```
 
 Declaring the first `compute` action adds `get_job` (progress, then the result, any

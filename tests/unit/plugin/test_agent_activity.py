@@ -83,3 +83,54 @@ def test_an_activity_takes_the_place_of_the_watcher_an_assistant_reports_to(qapp
     actions.run("look")
     assert [d.phase for d in activity.recent] == [DONE]
     assert activity.recent[0].title == "Looking"
+
+
+def test_the_window_stays_lit_while_a_background_run_goes_on(qapp):
+    """A long action is over in a millisecond as a *call*: all it does is start the work.
+
+    Without following the job, the indicator goes dark exactly when the run begins, which
+    is the one time anybody needs it.
+    """
+    from karcytics_sdk.plugin.agent_jobs import AgentJobs
+
+    activity, jobs = AgentActivity(), AgentJobs()
+    activity.follow(jobs)
+
+    activity.watch(_event(RUNNING, title="Sweep"))
+    job = jobs.create("Sweep")
+    activity.watch(_event(DONE, title="Sweep"))
+
+    assert activity.busy, "the sweep itself is still running"
+    assert activity.now is not None and activity.now.title == "Sweep"
+
+    job.finish({"findings": []})
+
+    assert not activity.busy
+
+
+def test_one_run_ending_does_not_hide_another_still_going(qapp):
+    from karcytics_sdk.plugin.agent_jobs import AgentJobs
+
+    activity, jobs = AgentActivity(), AgentJobs()
+    activity.follow(jobs)
+    first, second = jobs.create("Sweep"), jobs.create("Quality checks")
+
+    first.finish({})
+
+    assert activity.busy and activity.now is not None
+    assert activity.now.title == "Quality checks"
+
+    second.finish({})
+
+    assert not activity.busy
+
+
+def test_a_run_that_changes_the_analysis_says_so_while_it_runs(qapp):
+    from karcytics_sdk.plugin.agent_jobs import AgentJobs
+
+    activity, jobs = AgentActivity(), AgentJobs()
+    activity.follow(jobs)
+
+    jobs.create("Clustering", changes=True)
+
+    assert activity.now is not None and activity.now.changes

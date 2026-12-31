@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 from .agent import ASKING, DONE, FAILED, RUNNING, AgentEvent
+from .agent_jobs import RUNNING as JOB_RUNNING
+from .agent_jobs import AgentJob, AgentJobs
 
 #: How many finished calls are kept to show someone who looked away.
 RECENT_KEPT = 20
@@ -55,6 +57,7 @@ class AgentActivity(QObject):
         self._now: Doing | None = None
         self._recent: list[Doing] = []
         self._changes_since_seen = 0
+        self._jobs: AgentJobs | None = None
         # A bound method, so PySide6 queues it onto this object's own thread when the call
         # ran on a worker's. Connected here, before any widget, so an indicator's slot always
         # reads state that has already been brought up to date.
@@ -64,14 +67,38 @@ class AgentActivity(QObject):
         """Take one step of an assistant's call. Called on the thread the call runs on."""
         self.moved.emit(Doing(event.title, event.phase, event.changes, event.note, event.seconds))
 
+    def follow(self, jobs: AgentJobs) -> None:
+        """Also show the work that outlives its own call.
+
+        A long action is two moments to someone watching: the call, over in a millisecond
+        because all it does is start the work, and the work itself, which is the part worth
+        showing. Followed here, an indicator stays lit for the sweep, not for the instant it
+        took to ask for one.
+        """
+        self._jobs = jobs
+        jobs.watching(self._job_moved)
+
+    def _job_moved(self, job: AgentJob) -> None:
+        """A background run started or ended. Called on the thread that did it."""
+        running = job.status == JOB_RUNNING
+        self.moved.emit(Doing(job.title, RUNNING if running else DONE, job.changes))
+
     def _remember(self, doing: Doing) -> None:
         """Bring the state up to date on this object's own thread."""
-        self._now = doing if doing.phase in _LIVE else None
+        # One thing finishing does not mean nothing is happening: a sweep may still be
+        # running behind the call that has just come back.
+        self._now = doing if doing.phase in _LIVE else self._still_going()
         if doing.finished:
             self._recent.insert(0, doing)
             del self._recent[RECENT_KEPT:]
         if doing.phase == DONE and doing.changes:
             self._changes_since_seen += 1
+
+    def _still_going(self) -> Doing | None:
+        """Whatever background run is still going, if any."""
+        running = self._jobs.running() if self._jobs is not None else []
+        job = running[0] if running else None
+        return Doing(job.title, RUNNING, job.changes) if job is not None else None
 
     @property
     def now(self) -> Doing | None:
