@@ -798,3 +798,97 @@ class TestAcademyContext:
         from karcytics_sdk.plugin import PluginBase
 
         assert PluginBase.academy_context(object()) is None  # type: ignore[arg-type]  # the default ignores self
+
+
+class CountingValidator(IValidator):
+    """Passes once `done` is set; counts its checks, and how often it was asked for a reason."""
+
+    def __init__(self, done: bool = False) -> None:
+        self.done = done
+        self.checks = 0
+        self.described = 0
+
+    def validate(self, app_state: Any) -> bool:
+        self.checks += 1
+        return self.done
+
+    def describe_failure(self, app_state: Any) -> ValidationFailure | None:
+        self.described += 1
+        return None
+
+
+class TestQuickCheck:
+    """A finished step moves on at once; failures keep their unhurried pace."""
+
+    @pytest.fixture
+    def validator(self) -> CountingValidator:
+        return CountingValidator()
+
+    @pytest.fixture
+    def running(self, bus, tmp_path, validator):
+        course = Course(
+            id="quick",
+            title="T",
+            steps=[
+                VerificationStep(
+                    id="do_it",
+                    text="Do it",
+                    validator=validator,
+                    on_success_step_id="done",
+                    allow_interaction=True,
+                ),
+                InfoStep(id="done", text="Done"),
+            ],
+        )
+        driver, manager, _root, _overlay = make_visible_driver(course, bus, tmp_path)
+        driver._timer.stop()  # the tests tick by hand
+        return driver, manager
+
+    def test_a_finished_step_moves_on_within_two_ticks(self, running, validator):
+        driver, manager = running
+        for _ in range(5):
+            driver._tick()
+        validator.done = True
+        driver._tick()
+        driver._tick()
+        assert manager.current_step.id == "done"
+
+    def test_a_quick_look_never_asks_what_went_wrong(self, running, validator):
+        driver, _manager = running
+        for _ in range(20):
+            driver._tick()
+        assert validator.checks > 5
+        assert validator.described == 0
+        driver._tick()
+        assert validator.described == 1
+
+    def test_a_step_already_done_stays_up_to_be_read(self, running, validator):
+        driver, manager = running
+        validator.done = True
+        for _ in range(20):
+            driver._tick()
+        assert manager.current_step.id == "do_it"
+        driver._tick()
+        assert manager.current_step.id == "done"
+
+    def test_a_drag_is_not_judged_until_it_ends(self, running, validator, monkeypatch):
+        driver, manager = running
+        driver._tick()
+        buttons = Qt.MouseButton.LeftButton
+        monkeypatch.setattr(QApplication, "mouseButtons", staticmethod(lambda: buttons))
+        validator.done = True
+        for _ in range(5):
+            driver._tick()
+        assert manager.current_step.id == "do_it"
+        buttons = Qt.MouseButton.NoButton
+        driver._tick()
+        driver._tick()
+        assert manager.current_step.id == "done"
+
+    def test_a_slow_validator_is_asked_less_often(self, running, validator, monkeypatch):
+        driver, _manager = running
+        clock = iter(range(1000))  # every check takes a second
+        monkeypatch.setattr("karcytics_sdk.plugin.academy_checks.time.perf_counter", lambda: next(clock))
+        for _ in range(20):
+            driver._tick()
+        assert validator.checks == 1

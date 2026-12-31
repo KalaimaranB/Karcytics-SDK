@@ -346,6 +346,24 @@ class TestLockedPaintOnBothCanvases:
         c.deleteLater()
 
 
+def test_a_full_draw_also_settles_the_queued_one(qapp, qtbot):
+    canvas = LockedFigureCanvas(Figure())
+    qtbot.addWidget(canvas)
+    canvas.show()
+    qapp.processEvents()
+    drawn = []
+    canvas.mpl_connect("draw_event", drawn.append)
+
+    canvas.draw_idle()
+    canvas.draw()
+    qapp.processEvents()
+    assert len(drawn) == 1
+
+    canvas.draw_idle()  # a later change still gets its own
+    qapp.processEvents()
+    assert len(drawn) == 2
+
+
 class TestDataLayerWithRealScheduler:
     """Every test above drives a fake scheduler, which is how a canvas stuck on
     "Rendering…" under PySide6 went unnoticed: the real scheduler dropped the

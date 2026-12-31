@@ -20,6 +20,7 @@ from PySide6.QtCore import QObject, QRect, QTimer
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from .academy import AcademyManager
+from .academy_checks import QuickCheck, describe_failure, passes
 from .academy_window import AcademyCatalogWindow
 from .challenge_panel import academy_context, open_challenge
 from .dialogs import show_info
@@ -30,8 +31,6 @@ from .tutorial_models import (
     BranchingStep,
     ForcedInteractionStep,
     InteractionStep,
-    IValidator,
-    ValidationFailure,
     VerificationStep,
 )
 from .tutorial_overlay import TutorialOverlay
@@ -76,6 +75,7 @@ class AcademyStepDriver(QObject):
         self._last_rendered_text: str | None = None
         self._verification_wait = 0
         self._verification_attempts = 0
+        self._quick_check = QuickCheck(_TIMER_INTERVAL_MS)
         self._last_action_step_executed: str | None = None
         self._current_forced_step_id: str | None = None
         self._reported_subtask_errors: set[tuple[str, str]] = set()
@@ -195,6 +195,7 @@ class AcademyStepDriver(QObject):
         self._last_rendered_text = step.text
         self._verification_wait = 0
         self._verification_attempts = 0
+        self._quick_check.reset()
         self._last_action_step_executed = None
         self._step_entered_at = time.monotonic()
         self._stuck_hint_shown = False
@@ -235,6 +236,8 @@ class AcademyStepDriver(QObject):
         if self._verification_wait > _VALIDATION_POLL_TICKS:
             self._verification_wait = 0
             self._poll_verification_step(step)
+        elif self._quick_check.completed(lambda: self._passes(step)):
+            self._pass_verification_step(step)
 
     def _maybe_show_stuck_hint(self, step: Any) -> None:
         """Surfaces `step.stuck_hint_text` once the user has been sitting on
@@ -334,20 +337,20 @@ class AcademyStepDriver(QObject):
             except Exception as e:
                 logger.warning(f"Academy: failed to connect to {step.event_trigger}: {e}")
 
-    def _poll_verification_step(self, step: VerificationStep) -> None:
-        app_state, context = self._state_provider(), self._context_provider()
-        try:  # a step without a validator never passes
-            is_valid = step.validator is not None and step.validator.check(app_state, context)
-        except Exception as e:
-            logger.exception(f"Academy: VerificationStep validation error: {e}")
-            is_valid = False
+    def _passes(self, step: VerificationStep) -> bool:
+        return passes(step.validator, self._state_provider(), self._context_provider())
 
-        if is_valid:
-            self._verification_attempts = 0
-            self._academy_manager.next_step(step.on_success_step_id)
+    def _pass_verification_step(self, step: VerificationStep) -> None:
+        self._verification_attempts = 0
+        self._academy_manager.next_step(step.on_success_step_id)
+
+    def _poll_verification_step(self, step: VerificationStep) -> None:
+        if self._passes(step):
+            self._pass_verification_step(step)
             return
 
-        failure = self._describe_validator_failure(step.validator, app_state, context)
+        app_state, context = self._state_provider(), self._context_provider()
+        failure = describe_failure(step.validator, app_state, context)
         if failure is not None:
             self._overlay.show_banner(failure.reason)
             if failure.corrective:
@@ -380,17 +383,6 @@ class AcademyStepDriver(QObject):
             if elapsed_ms >= min_delay:
                 self._failure_hint_shown = True
                 self._overlay.show_banner(step.failure_hint or _DEFAULT_FAILURE_HINT, is_error=False)
-
-    def _describe_validator_failure(
-        self, validator: IValidator | None, app_state: Any, context: Any = None
-    ) -> ValidationFailure | None:
-        if validator is None:
-            return None
-        try:
-            return validator.describe(app_state, context)
-        except Exception as e:
-            logger.exception(f"Academy: describe_failure error: {e}")
-            return None
 
     def _process_forced_interaction_step(self, step: ForcedInteractionStep) -> None:
         if self._current_forced_step_id != step.id:

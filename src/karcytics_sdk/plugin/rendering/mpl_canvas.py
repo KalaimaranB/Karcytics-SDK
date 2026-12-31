@@ -85,6 +85,7 @@ class _LockedPaint:
     def _draw_now(self) -> None:
         try:
             super().draw()  # type: ignore[misc]  # the canvas base, after this mixin
+            self._draw_pending = False  # this frame has all an earlier draw_idle() was for
         except RuntimeError as exc:
             # FreeType's FT_Render_Glyph overflows when extreme axis limits or
             # DPI push a glyph past its raster buffer. The canvas keeps its

@@ -36,6 +36,10 @@ class IValidator(ABC):
     `describe_failure()`, so a validator that only needs the state
     implements just those; one that needs the context overrides `check()`
     (and `describe()`) instead.
+
+    `check()` runs several times a second while its step is showing, and may
+    run again after it passed: keep it quick, and never let passing clear
+    what the next check needs.
     """
 
     @abstractmethod
