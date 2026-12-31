@@ -36,6 +36,9 @@ from .logging import get_logger
 from .signals import move_to_gui_thread
 from .worker_env import build_worker_env, cache_env
 
+# The Hub (2.3) imports it from here under its old name, to install a module.
+_build_worker_env = build_worker_env
+
 logger = get_logger(__name__, "karcytics_sdk")
 
 # How long a module's process gets to report "ready". `timeout` (30s by

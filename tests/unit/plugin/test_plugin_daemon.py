@@ -456,3 +456,10 @@ def test_where_the_user_keeps_compiled_code_stays(monkeypatch):
     monkeypatch.setenv("PYTHONPYCACHEPREFIX", "/mine")
     monkeypatch.delenv("NUMBA_CACHE_DIR", raising=False)
     assert set(cache_env("x")) == {"NUMBA_CACHE_DIR"}
+
+
+def test_the_hub_still_finds_the_worker_env_under_its_old_name():
+    """The Hub installs a module's packages with it; without the name it can't start."""
+    from karcytics_sdk.plugin import daemon
+
+    assert daemon._build_worker_env is build_worker_env
