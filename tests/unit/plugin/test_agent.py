@@ -17,6 +17,7 @@ from karcytics_sdk.plugin.agent import (
     RequestDispatcherLike,
     validate_arguments,
 )
+from karcytics_sdk.plugin.agent_policy import ASK_CHANGES, CHANGE, AgentPolicy
 
 GATE_SCHEMA = {
     "type": "object",
@@ -347,3 +348,59 @@ def test_image_from_widget(qapp):
 
     decoded = QImage.fromData(image.data)
     assert max(decoded.width(), decoded.height()) == 200
+
+
+def test_a_module_can_watch_its_assistant_work():
+    """The window must be able to show what the assistant is doing, including the wait."""
+    from karcytics_sdk.plugin.agent import ASKING, DONE, FAILED, RUNNING, AgentEvent
+
+    actions = AgentActions()
+    actions.add(
+        "look",
+        lambda: "fine",
+        description="Look at it.",
+        title="Looking",
+        input_schema={"type": "object", "properties": {}},
+    )
+    actions.add(
+        "cut",
+        lambda: "cut",
+        description="Cut it.",
+        title="Cutting",
+        kind=CHANGE,
+        confirm=True,
+        input_schema={"type": "object", "properties": {}},
+    )
+    seen: list[AgentEvent] = []
+    actions.watching(seen.append)
+
+    actions.run("look")
+    assert [e.phase for e in seen] == [RUNNING, DONE]
+    assert seen[0].title == "Looking" and not seen[0].changes
+    assert seen[-1].seconds >= 0.0
+
+    seen.clear()
+    policy = AgentPolicy(ask_before=ASK_CHANGES)
+    actions.run("cut", policy=policy, confirmer=lambda _q: False)
+    assert [e.phase for e in seen] == [RUNNING, ASKING, RUNNING, FAILED]
+    assert seen[1].note and seen[1].changes  # the question is there to show
+
+    seen.clear()
+    actions.run("no such action")
+    assert [e.phase for e in seen] == [RUNNING, FAILED]
+
+
+def test_a_watcher_that_breaks_does_not_break_the_call():
+    actions = AgentActions()
+    actions.add(
+        "look",
+        lambda: "fine",
+        description="Look at it.",
+        input_schema={"type": "object", "properties": {}},
+    )
+
+    def broken(_event):
+        raise RuntimeError("no indicator")
+
+    actions.watching(broken)
+    assert actions.run("look")["content"][0]["text"] == "fine"

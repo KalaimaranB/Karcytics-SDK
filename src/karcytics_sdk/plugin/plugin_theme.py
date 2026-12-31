@@ -24,7 +24,7 @@ import weakref
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QWidget
 
 from .signals import move_to_gui_thread
@@ -44,6 +44,13 @@ def _wcag_relative_luminance(hex_color: str) -> float:
 
     r, g, b = linearize(r), linearize(g), linearize(b)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def faded(color: QColor | str, alpha: int) -> QColor:
+    """`color` at `alpha` (0 to 255), for a widget that paints a tint or a fading mark."""
+    shade = QColor(color)
+    shade.setAlpha(alpha)
+    return shade
 
 
 def get_contrast_text_color(bg_hex: str) -> str:

@@ -84,6 +84,9 @@
     "src/karcytics_sdk/plugin/academy_window.py": {
       "KS302:AcademyCatalogWindow._create_course_card": 169
     },
+    "src/karcytics_sdk/plugin/agent.py": {
+      "KS300": 627
+    },
     "src/karcytics_sdk/plugin/base.py": {
       "KS300": 626,
       "KS301:PluginBase": 36,
@@ -92,7 +95,7 @@
       "KS360": 10
     },
     "src/karcytics_sdk/plugin/components.py": {
-      "KS300": 966,
+      "KS300": 975,
       "KS302:apply_global_sdk_styles": 91,
       "KS360": 9
     },

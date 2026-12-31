@@ -805,6 +805,7 @@ class BioFooter(QWidget):
         self.setFixedHeight(30)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 0, 10, 0)
+        self._row = layout  # kept so add_item() can place a widget without re-finding the layout
 
         self.message_label = QLabel(initial_text)
         self.license_label = QLabel(license_label_text())
@@ -823,6 +824,14 @@ class BioFooter(QWidget):
 
     def show_message(self, text: str) -> None:
         self.message_label.setText(text)
+
+    def add_item(self, widget: QWidget) -> None:
+        """Put `widget` in the footer beside the message, left of the licence and copyright.
+
+        A module needs somewhere in its footer for its own line (what the AI assistant is
+        doing, say) without reaching into this layout and guessing at its order.
+        """
+        self._row.insertWidget(self._row.indexOf(self.message_label) + 1, widget)
 
     def _apply_theme_styles(self) -> None:
         Colors, Fonts, _ = resolve_theme()

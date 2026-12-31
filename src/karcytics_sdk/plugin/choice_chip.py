@@ -25,7 +25,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, Q
 from PySide6.QtWidgets import QWidget, QWidgetAction
 
 from .components import BioMenu
-from .plugin_theme import Colors, theme_manager
+from .plugin_theme import Colors, faded, theme_manager
 
 CHIP_HEIGHT = 24
 _PAD_LEFT, _PAD_RIGHT, _CHEVRON_ROOM = 11, 11, 14
@@ -66,8 +66,8 @@ def paint_chip(painter: QPainter, area: QRect, choice: Choice, font: QFont, *, c
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     path = QPainterPath()
     path.addRoundedRect(chip, CHIP_HEIGHT / 2, CHIP_HEIGHT / 2)
-    painter.fillPath(path, _faded(tone, _FILL_ALPHA))
-    painter.setPen(QPen(_faded(tone, _EDGE_ALPHA), 1))
+    painter.fillPath(path, faded(tone, _FILL_ALPHA))
+    painter.setPen(QPen(faded(tone, _EDGE_ALPHA), 1))
     painter.drawPath(path)
     painter.setFont(_chip_font(font))
     painter.setPen(tone)
@@ -230,12 +230,6 @@ def _chip_font(font: QFont) -> QFont:
     bold = QFont(font)
     bold.setBold(True)
     return bold
-
-
-def _faded(color: QColor, alpha: int) -> QColor:
-    faded = QColor(color)
-    faded.setAlpha(alpha)
-    return faded
 
 
 def _chevron(painter: QPainter, centre: QPointF, color: QColor) -> None:

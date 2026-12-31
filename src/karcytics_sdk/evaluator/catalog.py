@@ -86,6 +86,7 @@ SDK_PACKAGE = "karcytics_sdk"
 # import check cannot see. Kept in step with the package by a unit test.
 QT_BACKED_SDK_EXPORTS = {
     "AcademyStepDriver",
+    "AgentActivity",
     "AnalysisWorker",
     "Debouncer",
     "DirtyTrackingGraphicsScene",

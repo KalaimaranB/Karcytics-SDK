@@ -9,7 +9,9 @@ if TYPE_CHECKING:
     from .academy_lock_card import AcademyLockCard, LockCardContent
     from .academy_window import AcademyCatalogWindow
     from .agent import AgentActionError, AgentActions, AgentContext, AgentImage, AgentResult
+    from .agent_activity import AgentActivity, Doing
     from .agent_policy import AgentPolicy
+    from .agent_presence import AssistantChip, AssistantLine
     from .analysis import AnalysisBase, AnalysisRunnable, AnalysisWorker
     from .base import PluginBase
     from .challenge_panel import ChallengePanel, open_challenge, show_challenge
@@ -148,7 +150,9 @@ if TYPE_CHECKING:
 _EXPORTS: dict[str, tuple[str, ...]] = {
     ".academy": ("AcademyManager",),
     ".agent": ("AgentActionError", "AgentActions", "AgentContext", "AgentImage", "AgentResult"),
+    ".agent_activity": ("AgentActivity", "Doing"),
     ".agent_policy": ("AgentPolicy",),
+    ".agent_presence": ("AssistantChip", "AssistantLine"),
     ".academy_driver": (
         "AcademyStepDriver",
         "build_academy_overlay",
@@ -317,8 +321,12 @@ __all__ = [
     "RequestDispatcher",
     "run_ui_daemon",
     "AgentActions",
+    "AgentActivity",
     "AgentContext",
     "AgentPolicy",
+    "AssistantChip",
+    "AssistantLine",
+    "Doing",
     "AgentActionError",
     "AgentImage",
     "AgentResult",
