@@ -51,7 +51,13 @@ def test_values_that_only_become_text_when_sent_are_aliased():
     np = pytest.importorskip("numpy")
     value = {"path": Path("/data/Tube A.fcs"), "set": {"Jane Doe.fcs"}, "array": np.array(["Tube A.fcs"])}
     result = _run(lambda: value)
-    assert json.loads(result["content"][0]["text"]) == {"path": "/data/S1", "set": ["S2"], "array": ["S1"]}
+    # str(Path) spells the separator the platform's own way; what is being tested is that the
+    # name inside it is aliased, not how Windows writes a path.
+    assert json.loads(result["content"][0]["text"]) == {
+        "path": str(Path("/data/S1")),
+        "set": ["S2"],
+        "array": ["S1"],
+    }
 
 
 def test_every_part_of_a_result_is_aliased_and_pictures_pass():

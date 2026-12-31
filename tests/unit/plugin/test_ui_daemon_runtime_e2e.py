@@ -515,19 +515,35 @@ def test_ready_is_sent_before_a_slow_begin_async_init_completes(slow_phase_2_wor
     matplotlib/umap/sklearn imports on first use) delays "ready" past the
     Hub's own Ready Gate timeout, even though the window itself was fine.
 
-    `ensure_started()` blocks until "ready" arrives (or its own timeout), so
-    its wall-clock time is a direct measurement of when "ready" was sent.
+    The worker sleeps 2s in begin_async_init() and only then sends
+    "phase_2_done", so the gap between ready landing and that event is the
+    whole question: sent first, ready beats it by most of the sleep; sent from
+    behind begin_async_init(), the two arrive together.
+
+    The gap is measured rather than the wall-clock time to ready, because that
+    time also carries spawning a Python process and importing PySide6 — on a
+    loaded CI runner seconds of it, with the daemon waiting on nothing.
     """
     plugin_id = "test_runtime_slow_phase_2"
     daemon = PluginUIDaemon.get_instance(plugin_id, daemon_script_path=slow_phase_2_worker_script)
 
-    start = time.monotonic()
-    daemon.ensure_started(timeout=10.0)
-    elapsed = time.monotonic() - start
+    done: list[float] = []
+    daemon.event_received.connect(
+        lambda topic, _payload: done.append(time.monotonic()) if topic == "phase_2_done" else None
+    )
 
-    # begin_async_init() sleeps 2.0s; ready must land well before that
-    # completes, proving it wasn't sent from behind begin_async_init().
-    assert elapsed < 1.5
+    daemon.ensure_started(timeout=30.0)
+    ready_at = time.monotonic()
+
+    from PySide6.QtWidgets import QApplication
+
+    deadline = ready_at + 10.0
+    while time.monotonic() < deadline and not done:
+        QApplication.processEvents()
+        time.sleep(0.02)
+
+    assert done, "begin_async_init() never finished, so there is nothing to order ready against"
+    assert done[0] - ready_at > 1.0, "ready was sent from behind begin_async_init()"
 
     PluginUIDaemon.stop_instance(plugin_id)
 
