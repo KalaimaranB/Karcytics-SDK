@@ -27,6 +27,10 @@ _FRAMES_KEPT = 8
 # Python's default is 5 ms: with workers busy, each small step of painting the window can wait
 # that long for its turn, and a repaint is hundreds of them.
 _TURN_SECONDS = 0.0005
+# The event loop's own frame: a sample showing this and nothing above it caught the GUI thread
+# waiting for something to do, so the module held nothing.
+_LOOP_FILE = Path(__file__).name
+_LOOP_FUNC = "run_answering"
 
 
 def take_short_turns() -> None:
@@ -136,8 +140,27 @@ def _stack_of(ident: int) -> str:
     return " < ".join(f"{Path(name).name}:{line} {func}" for name, line, func in own[:_FRAMES_KEPT])
 
 
+def idle_stack(stack: str) -> bool:
+    """True when a sample caught the GUI thread waiting in the event loop, running nothing.
+
+    ``run_answering`` innermost means the thread was inside ``app.exec()`` with no Python above
+    it, so the module held nothing: the time went to Qt's own work, the window server, or the
+    computer having other things to do.
+    """
+    return stack.startswith(f"{_LOOP_FILE}:") and f" {_LOOP_FUNC}" in stack.split(" < ")[0]
+
+
 def _log_stall(ms: float, stacks: list[tuple[str, int]]) -> None:
-    held = "; ".join(f"{count}x {stack}" for stack, count in stacks) or "nothing sampled"
+    if not stacks or all(idle_stack(stack) for stack, _count in stacks):
+        # Reported, because the window really was late, but not as something to go and fix:
+        # no module code was running, so there is no line in it to blame.
+        logger.info(
+            "The window answered %.0f ms late, with none of the module's own code running: "
+            "Qt's own work, or the computer was busy elsewhere.",
+            ms,
+        )
+        return
+    held = "; ".join(f"{count}x {stack}" for stack, count in stacks)
     logger.warning("The window did not answer for %.0f ms. Held by: %s", ms, held)
 
 

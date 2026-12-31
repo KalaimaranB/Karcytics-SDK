@@ -96,3 +96,31 @@ def test_short_turns_hand_over_ten_times_sooner_than_python_does():
         assert sys.getswitchinterval() == pytest.approx(0.0005)
     finally:
         sys.setswitchinterval(before)
+
+
+def test_a_late_window_with_no_module_code_running_is_not_reported_as_held(caplog):
+    """The watch samples the GUI thread; a sample of the event loop itself blames nobody.
+
+    Those stalls are Qt's own work or the computer being busy, and reporting them as the
+    module holding the window sent people looking for a line that was never running.
+    """
+    import logging
+
+    from karcytics_sdk.plugin.gui_thread import _log_stall, idle_stack
+
+    loop = "gui_thread.py:151 run_answering < ui_daemon_runtime.py:1221 run < ui_daemon.py:294 main"
+    work = "fcs_reader.py:79 read_layout < footprint.py:127 estimate < " + loop
+    assert idle_stack(loop)
+    assert not idle_stack(work)
+
+    with caplog.at_level(logging.INFO):
+        _log_stall(475.0, [])  # nothing sampled at all
+        _log_stall(422.0, [(loop, 1)])
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert all("none of the module's own code" in r.message for r in caplog.records)
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        _log_stall(2_084.0, [(work, 62), (loop, 2)])
+    held = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(held) == 1 and "read_layout" in held[0].getMessage()
