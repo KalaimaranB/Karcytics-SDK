@@ -498,6 +498,10 @@ class AgentEndpoint:
             self._actions = built if isinstance(built, AgentActions) else None
         self._ready = True
 
+    def describe_groups(self) -> list[dict[str, Any]]:
+        """The module's groups of actions; none for a module without any."""
+        return self._actions.describe_groups() if self._actions is not None else []
+
     def handle_list(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         if self._actions is None:
             return {"protocol": PROTOCOL_VERSION, "ready": self._ready, "actions": [], "groups": []}

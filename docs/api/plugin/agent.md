@@ -44,6 +44,8 @@ run_ui_daemon(build_panel, agent_actions=build_agent_actions, plugin_id="my_modu
 
 Every action belongs to a **group**, has a **kind**, and says what data its results may carry. The user's choices (Preferences → AI Assistants) arrive as an `AgentPolicy` with every request. The SDK refuses what the policy forbids before your handler runs, so a module only has to declare these honestly.
 
+A module with actions also gets an **AI Assistants** page in its own Preferences, where the user changes these choices for that module. The Hub keeps them; the module adds nothing. `window_preferences.PreferencesButton` is a gear for the module's toolbar that opens Preferences.
+
 ```python
 from karcytics_sdk.plugin.agent_policy import CHANGE, NAMES, ON_REQUEST, SUMMARIES, VIEW
 

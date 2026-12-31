@@ -454,7 +454,7 @@ class PluginBase(QWidget):
         does nothing.
 
         Called by the isolated-plugin daemon runtime's Preferences dialog
-        (see `ui_daemon_runtime._open_preferences`). Subclasses that need
+        (see `window_preferences.WindowPreferences`). Subclasses that need
         their own additional pages should override this and call
         `super().populate_preferences(dialog)` to keep this behavior.
         """

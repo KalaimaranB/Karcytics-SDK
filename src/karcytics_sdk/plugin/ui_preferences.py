@@ -147,7 +147,7 @@ class SDKPreferencesDialog(QDialog):
 
 class SDKThemePreferencesPage(QWidget):
     """The "Theme" page every isolated plugin's Preferences dialog gets by
-    default (see `ui_daemon_runtime._open_preferences`) — added by the SDK
+    default (see `window_preferences.WindowPreferences`) — added by the SDK
     itself so a plugin gets working theme switching without writing any of
     its own preferences UI, mirroring the Hub's own in-process
     `ThemeSettingsWidget` (karcytics/ui/dialogs/preferences_dialog.py) but

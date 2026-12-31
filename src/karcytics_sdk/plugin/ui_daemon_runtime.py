@@ -342,49 +342,14 @@ def _show_fetched_about(  # noqa: PLR0913, PLR0917 - shared by both About items,
     QMessageBox.about(window, title, formatter(info or {}))
 
 
-def _open_preferences(window: QMainWindow, client: Any) -> None:
-    from .ui_preferences import SDKPreferencesDialog, SDKThemePreferencesPage
+def _attach_agent(endpoint: AgentEndpoint, panel: QWidget, window: QMainWindow, plugin_id: str) -> None:
+    """Give the assistant's requests the panel, and Preferences the module's assistant tools."""
+    from .window_preferences import WindowPreferences
 
-    dialog = SDKPreferencesDialog(window, client)
-
-    # Every isolated plugin gets a working "Theme" page for free — this used
-    # to be genuinely empty unless the plugin implemented populate_preferences
-    # itself (which none did), so Preferences opened blank for every isolated
-    # plugin even though the Hub's own in-process dialog always had one.
-    dialog.add_page("Theme", SDKThemePreferencesPage(client, dialog))
-
-    # Give the plugin a chance to add its own preference pages alongside it.
-    panel: Any = getattr(window, "wizard_panel", None)  # a plugin panel, hooks optional
-    if panel is None:
-        panel = window.centralWidget()
-    if hasattr(panel, "populate_preferences"):
-        panel.populate_preferences(dialog)
-
-    _dock_left_if_academy_active(window, dialog)
-    dialog.exec()
-
-
-def _dock_left_if_academy_active(window: QMainWindow, dialog: QWidget) -> None:
-    """Opens `dialog` against the window's left edge while an Academy course
-    is on screen, instead of centred.
-
-    Centred, it lands exactly where the overlay puts Cyto and the bubble for
-    a step with no in-window target — and the overlay (a child of the main
-    window) can't draw on top of a separate dialog, so a course walking the
-    user through this dialog would be unreadable. Docked left, the course's
-    guidance has the rest of the window beside it (see
-    AcademyStepDriver._find_in_other_windows).
-    """
-    from .tutorial_overlay import TutorialOverlay
-
-    if not any(o.isVisible() for o in window.findChildren(TutorialOverlay)):
-        return
-    dialog.adjustSize()
-    frame = window.frameGeometry()
-    margin = 40
-    x = frame.x() + margin
-    y = frame.y() + max(margin, (frame.height() - dialog.height()) // 2)
-    dialog.move(x, y)
+    endpoint.attach(panel, window)
+    preferences = window.findChild(WindowPreferences)
+    if preferences is not None:  # none without a Hub
+        preferences.offer_assistant_page(plugin_id, endpoint.describe_groups())
 
 
 def _add_license_footer(window: QMainWindow, panel: QWidget | None = None) -> QLabel | None:
@@ -439,12 +404,14 @@ def _build_menu_bar(window: QMainWindow, logger: Any) -> None:
     if port and token:
         from karcytics_sdk.host.core_services import CoreServicesClient
 
+        from .window_preferences import WindowPreferences
+
         client = CoreServicesClient(int(port), token=token)
 
         # <App name> -> Preferences (the native app menu on macOS, an
         # explicit leading menu elsewhere — see StandardMenuBuilder).
         builder.add_edit_menu(
-            pref_cb=lambda: _open_preferences(window, client),
+            pref_cb=WindowPreferences(window, client).open,
             app_menu_title=QApplication.applicationDisplayName() or window.windowTitle() or "Karcytics",
         )
 
@@ -1241,7 +1208,7 @@ def run(  # noqa: PLR0913 - every keyword is a plugin hook
 
     host.show()
     panel = host.build_panel(panel_factory)
-    agent_endpoint.attach(panel, window)
+    _attach_agent(agent_endpoint, panel, window, plugin_id)
     _wire_academy_menu(window, panel, logger, academy_intents)
     _wire_undo_menu(window, panel, logger)
     window.set_close_guard(panel)
