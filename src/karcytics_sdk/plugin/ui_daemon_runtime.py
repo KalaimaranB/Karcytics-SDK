@@ -41,6 +41,7 @@ from .academy_intent import AcademyIntents
 from .agent import ActionsSource, AgentEndpoint
 from .app_identity import patch_macos_bundle_name, set_windows_app_user_model_id
 from .app_identity import resolve_app_icon_path as _resolve_app_icon_path
+from .gui_thread import run_answering
 from .logging import get_logger
 from .plugin_theme import DynamicColors, theme_manager
 
@@ -1217,7 +1218,7 @@ def run(  # noqa: PLR0913 - every keyword is a plugin hook
     host.start_loading()
 
     assert QThread.currentThread() is app.thread()
-    exit_code = app.exec()
+    exit_code = run_answering(app)
 
     logger.info("Worker exiting.", extra={"log_event": "worker_exit", "exit_code": exit_code})
 

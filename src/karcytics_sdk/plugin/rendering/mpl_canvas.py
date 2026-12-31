@@ -82,6 +82,13 @@ class _LockedPaint:
     def draw(self) -> None:
         self.raster_lock.try_run(self._draw_now, self._retry_draw)
 
+    def finish_frame(self) -> None:
+        """Show the frame as it is now: artists were painted straight onto it, so the redraw
+        that adding them asked for isn't needed.
+        """
+        self._draw_pending = False
+        self.update()  # type: ignore[attr-defined]  # a QWidget, after this mixin
+
     def _draw_now(self) -> None:
         try:
             super().draw()  # type: ignore[misc]  # the canvas base, after this mixin
