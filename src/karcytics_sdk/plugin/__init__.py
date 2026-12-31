@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from .params import Param
     from .params_form import ParamsForm
     from .preferences import PreferenceManagerProtocol
+    from .record import ASSISTANT, MODULE, RECORD_FILE, YOU, Check, Entry, Ledger
     from .rendering import (
         MPL_RASTER_LOCK,
         AxesColors,
@@ -237,6 +238,15 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     ".params": ("Param",),
     ".params_form": ("ParamsForm",),
     ".preferences": ("PreferenceManagerProtocol",),
+    ".record": (
+        "ASSISTANT",
+        "MODULE",
+        "RECORD_FILE",
+        "YOU",
+        "Check",
+        "Entry",
+        "Ledger",
+    ),
     ".rendering": (
         "MPL_RASTER_LOCK",
         "AxesColors",
@@ -372,6 +382,14 @@ __all__ = [
     "HistoryEntry",
     "UndoHistory",
     "PreferenceManagerProtocol",
+    # The project's record
+    "ASSISTANT",
+    "Check",
+    "Entry",
+    "Ledger",
+    "MODULE",
+    "RECORD_FILE",
+    "YOU",
     # Toasts
     "STYLE_ERROR",
     "STYLE_INFO",

@@ -85,7 +85,7 @@
       "KS302:AcademyCatalogWindow._create_course_card": 169
     },
     "src/karcytics_sdk/plugin/agent.py": {
-      "KS300": 627
+      "KS300": 602
     },
     "src/karcytics_sdk/plugin/base.py": {
       "KS300": 626,

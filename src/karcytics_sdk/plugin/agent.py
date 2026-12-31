@@ -97,6 +97,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from .agent_event import ASKING, DONE, FAILED, RUNNING, AgentEvent
 from .agent_jobs import GET_JOB, AgentJobs, declare_job_actions
 from .agent_policy import (
     CHANGE,
@@ -180,31 +181,6 @@ class AgentContext:
         return self.aliases.real_for(given)
 
 
-#: What an assistant's call is doing, for a module that shows it (`AgentActions.watching`).
-ASKING = "asking"  # waiting for the user to allow it
-RUNNING = "running"
-DONE = "done"
-FAILED = "failed"
-
-
-@dataclass(frozen=True)
-class AgentEvent:
-    """One moment in an assistant's call, for a module that shows what is happening.
-
-    A module cannot see this for itself: the wait for permission and a call refused before the
-    handler runs both happen here, not in the handler. Transparency is part of the contract —
-    a user must be able to watch an assistant work — so the hook belongs with the protocol.
-    """
-
-    action: str  # the action's name, as the assistant called it
-    title: str  # what to show a person: the action's title, else its name
-    kind: str
-    phase: str  # ASKING, RUNNING, DONE or FAILED
-    changes: bool  # whether this action can change the analysis
-    seconds: float = 0.0  # how long it took, on DONE and FAILED
-    note: str = ""  # the question while asking; the reason when it failed
-
-
 @dataclass(frozen=True)
 class AgentAction:
     """One declared action. Build these through `AgentActions.add` or `.action`."""
@@ -239,6 +215,15 @@ class AgentAction:
         if self.confirm:
             out["confirm"] = True
         return out
+
+
+@dataclass(frozen=True)
+class _Call:
+    """One call an assistant is making: everything every step of it has to report."""
+
+    name: str  # what the assistant asked for, which may be no action at all
+    action: AgentAction | None
+    arguments: dict[str, Any]
 
 
 def _takes_context(func: Callable[..., Any]) -> bool:
@@ -282,22 +267,16 @@ class AgentActions:
         """
         self._watcher = watcher
 
-    def _tell(
-        self,
-        action: AgentAction | None,
-        name: str,
-        phase: str,
-        seconds: float = 0.0,
-        note: str = "",
-    ) -> None:
+    def _tell(self, call: _Call, phase: str, seconds: float = 0.0, note: str = "") -> None:
         watcher = self._watcher
         if watcher is None:
             return
+        action, name = call.action, call.name
         title = (action.title or name) if action is not None else name
         kind = action.kind if action is not None else READ
         changes = bool(action is not None and action.mutates)
         try:
-            watcher(AgentEvent(name, title, kind, phase, changes, seconds, note))
+            watcher(AgentEvent(name, title, kind, phase, changes, seconds, note, call.arguments))
         except Exception:
             logger.exception("Showing the assistant's activity failed.", extra={"log_event": "agent_watch_failed"})
 
@@ -437,40 +416,36 @@ class AgentActions:
         except Exception:  # not one word of it goes back: it may well hold a name
             logger.exception("Listing the samples to hide failed.", extra={"log_event": "agent_names_failed"})
             return error_result("Nothing was done: the user hides sample names, and they could not be hidden.")
-        action = self._actions.get(name)
+        call = _Call(name, self._actions.get(name), arguments if arguments is not None else {})
+        action = call.action
         failed = False
         started = time.monotonic()
-        self._tell(action, name, RUNNING)
+        self._tell(call, RUNNING)
         try:
-            value = self._perform(name, action, ctx, arguments if arguments is not None else {})
+            value = self._perform(call, ctx)
         except AgentActionError as exc:
             value, failed = str(exc), True
         except Exception as exc:  # a broken action must not take the module down
             logger.exception("Assistant action failed.", extra={"log_event": "agent_action_failed", "action": name})
             value, failed = f"{name} failed: {type(exc).__name__}: {exc}", True
-        self._tell(
-            action,
-            name,
-            FAILED if failed else DONE,
-            time.monotonic() - started,
-            str(value) if failed else "",
-        )
+        self._tell(call, FAILED if failed else DONE, time.monotonic() - started, str(value) if failed else "")
         try:
             return self._answer(ctx, value, failed)
         except ResultTooLargeError as exc:
             done = "The action itself was carried out. " if action is not None and action.mutates else ""
             return error_result(f"{done}{exc}")
 
-    def _perform(self, name: str, action: AgentAction | None, ctx: AgentContext, arguments: dict[str, Any]) -> Any:
+    def _perform(self, call: _Call, ctx: AgentContext) -> Any:
         """The handler's value. Raises `AgentActionError` with the reason when the call may not run."""
+        name, action, arguments = call.name, call.action, call.arguments
         problem = self._problem(name, action, ctx.policy, arguments)
         if problem or action is None:
             raise AgentActionError(problem or f"No action {name!r}.")
         if ctx.policy.asks_before(action.kind, bool(action.confirm)):
             question = self._question(action, ctx, arguments)
-            self._tell(action, name, ASKING, note=question)
+            self._tell(call, ASKING, note=question)
             allowed = ctx.confirm(question)
-            self._tell(action, name, RUNNING)
+            self._tell(call, RUNNING)
             if not allowed:
                 raise AgentActionError(f"The user did not allow {name}. Ask them before trying it again.")
             # The window kept working while it waited, so another call may have changed this.
