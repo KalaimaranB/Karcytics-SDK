@@ -207,6 +207,21 @@ def test_saving_a_project_somewhere_new_takes_its_record_along(tmp_path):
     assert Ledger(second).verify().ok  # the chain did not start again from nothing
 
 
+def test_reopening_before_the_folder_is_known_carries_on_the_chain_already_there(record):
+    """A module opens a saved project in memory first: its first entries must not restart at 1."""
+    _fill(Ledger(record, module="flow_cytometry"), 3)
+    ledger = Ledger(module="flow_cytometry")
+    opened_at = ledger.append(MODULE, "Opened the project").at
+
+    ledger.move_to(record)
+    ledger.append(YOU, "Step 3")
+
+    entries = Ledger(record).entries()
+    assert [entry.seq for entry in entries] == [1, 2, 3, 4, 5]
+    assert entries[3].label == "Opened the project" and entries[3].at == opened_at
+    assert Ledger(record).verify().ok and ledger.verify().ok and ledger.count == 5
+
+
 def test_appends_from_several_threads_all_land_in_order(record):
     ledger = Ledger(record, module="flow_cytometry")
     threads = [

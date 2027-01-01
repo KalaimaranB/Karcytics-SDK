@@ -153,13 +153,29 @@ class Ledger:
             self._path = path
             if old is not None and self._lines and not _line_count(path):
                 _copy(old, path)
-            self._lines = _line_count(path)
+            self._open(path)
+            self._carry_on_from_file()
             self._flush()
+
+    def _carry_on_from_file(self) -> None:
+        """Number what is held after the file's last entry. Called with the guard held.
+
+        A project opened before its folder is known holds its first entries in memory,
+        numbered from 1. If the folder already has a record, writing them out as they were
+        would break its chain, and the next opening would say the record does not add up.
+        Each held entry is stamped again onto the file's tail, keeping when it was made.
+        """
+        for index, entry in enumerate(self._held):
+            moved = replace(entry, seq=self._next_seq, prev=self._head, digest="")
+            moved = replace(moved, digest=moved.content_digest())
+            self._held[index] = moved
+            self._next_seq, self._head = moved.seq + 1, moved.digest
 
     def _open(self, path: Path) -> None:
         """Learn what an existing file holds: how long it is, and where its chain has got to."""
         last: Entry | None = None
         self._lines, self._readable = 0, 0
+        self._next_seq, self._head = 1, ""
         for line in _lines_of(path):
             self._lines += 1
             try:
