@@ -132,6 +132,16 @@ def test_questions_choices_and_feedback(tmp_path):
     assert q["question_id"] == "q1"
 
 
+def test_text_from_a_fixed_lookup_table_is_read(tmp_path):
+    (tmp_path / "c.py").write_text(
+        'LEANS = {"up": "Still up", "flat": f"About {1}"}\n'
+        'A = Course(id="a", title="A", steps=[InfoStep(id="u", text=LEANS["up"]), '
+        'InfoStep(id="f", text=LEANS["flat"]), InfoStep(id="gone", text=LEANS["down"])])\nCOURSES = [A]\n'
+    )
+    texts = {s["id"]: s["text"] for s in export(tmp_path)["courses"][0]["steps"]}
+    assert texts == {"u": "Still up", "f": f"About {PLACEHOLDER}", "gone": PLACEHOLDER}
+
+
 def test_dynamic_text_is_marked_not_guessed(tmp_path):
     by = {s["id"]: s for s in _run(tmp_path)["courses"][0]["steps"]}
     assert by["dyn"]["text"] == f"Hello {PLACEHOLDER}, nice to meet you" and by["dyn"]["dynamic"] == ["text"]

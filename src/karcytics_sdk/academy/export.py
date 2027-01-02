@@ -174,6 +174,17 @@ def _lookup(ctx: Ctx, mod: Module, name: str, depth: int = 0) -> tuple[Module, a
 # ── values ───────────────────────────────────────────────────────────────────
 
 
+def _table_entry(ctx: Ctx, mod: Module, node: ast.expr) -> tuple[str | None, bool]:
+    """``LEANS["up"]``: one of a module's fixed phrases. Anything else is only known at run time."""
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and isinstance(node.slice, ast.Constant):
+        found = _lookup(ctx, mod, node.value.id)
+        if found and isinstance(found[1], ast.Dict):
+            for key, value in zip(found[1].keys, found[1].values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == node.slice.value:
+                    return _string(ctx, found[0], value)
+    return PLACEHOLDER, True
+
+
 def _string(ctx: Ctx, mod: Module, node: ast.expr | None) -> tuple[str | None, bool]:  # noqa: PLR0911 - one return per kind of string expression
     """(text, dynamic). ``dynamic`` is True when part of it is only known at run time."""
     if node is None:
@@ -201,7 +212,7 @@ def _string(ctx: Ctx, mod: Module, node: ast.expr | None) -> tuple[str | None, b
         if found and isinstance(found[1], (ast.Constant, ast.JoinedStr, ast.BinOp)):
             return _string(ctx, found[0], found[1])
         return PLACEHOLDER, True
-    return PLACEHOLDER, True
+    return _table_entry(ctx, mod, node)
 
 
 def _literal(node: ast.expr | None) -> Any:
